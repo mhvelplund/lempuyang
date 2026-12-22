@@ -35,6 +35,8 @@ export async function runCall(
   name: string,
   args: unknown[],
   control?: CallControl,
+  /** Told the key of the session that produced the returned value. */
+  onKey?: (key: Buffer) => void,
 ): Promise<unknown> {
   const safe = isReplaySafe((implementation.prototype as any)[name]);
   let started = false;
@@ -99,8 +101,9 @@ export async function runCall(
       }
 
       if (done.result === "signed-in") {
-        if (done.outcome.ok) return done.outcome.value;
-        throw done.outcome.error;
+        if (!done.outcome.ok) throw done.outcome.error;
+        onKey?.(lease.key);
+        return done.outcome.value;
       }
       if (done.result === "signed-out-before") {
         checked = true;

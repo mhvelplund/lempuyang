@@ -3,7 +3,7 @@
 Lempuyang is a TypeScript framework for putting a typed API in front of a website that doesn't offer one. It is named
 after [Pura Lempuyang Luhur], the gateway to heaven.
 
-Status: milestones 1 to 3 are built; later milestones are design only. The build order is in [milestones].
+Status: milestones 1 to 4 are built; later milestones are design only. The build order is in [milestones].
 
 Choices marked **(designer's call)** are the designer's own and were not requirements. They can be changed.
 
@@ -249,11 +249,25 @@ interface CreateApiOptions {
   prompts?: HumanPrompts;       // How to reach the user. Default none.
   launch?: LaunchOptions;       // Passed to Playwright
   context?: Omit<BrowserContextOptions, "storageState" | "baseURL">;
+  cacheDir?: string;            // Default "cache" in the account's data folder
 }
 
 interface ApiSession extends AsyncDisposable {
   authenticate(options?: AuthenticateOptions): Promise<void>;
   close(): Promise<void>;
+}
+
+interface ApiCache<A> {
+  /** Everything, one method's results, or the result for these arguments. */
+  invalidate<K extends keyof A & string>(
+    method?: K,
+    ...args: A[K] extends (...args: infer P) => any ? P | [] : never
+  ): Promise<void>;
+}
+
+interface CachedOptions {
+  maxAgeMs?: number;            // Default: kept until invalidated
+  version?: number;             // Default 1. Raise it when the result's shape or parsing changes.
 }
 
 interface AuthenticateOptions {
@@ -286,16 +300,19 @@ interface HumanPrompts {
 function createApi<T extends ApiBase>(
   implementation: new () => T,
   options: CreateApiOptions,
-): Promise<ApiMethods<T> & ApiSession>;
+): Promise<ApiMethods<T> & ApiSession & ApiCache<ApiMethods<T>>>;
 
 function replaySafe(method: Function, context: ClassMethodDecoratorContext): void;
+function cached(options?: CachedOptions): (method: Function, context: ClassMethodDecoratorContext) => void;
 ```
 
 ### Rules for authors
 
 - **Public methods must return a promise.** `ApiMethods<T>` leaves every other public member out, so calling such a
   method, or assigning the result to an interface that needs it, doesn't compile.
-- **`authenticate` and `close` are reserved.** `createApi()` throws if an implementation defines either.
+- **`authenticate`, `close` and `invalidate` are reserved.** `createApi()` throws if an implementation defines one.
+- **A `@cached` method must also be `@replaySafe`,** and its arguments must be plain data: strings, finite numbers,
+  booleans, `null`, `undefined`, arrays and plain objects.
 - **Constructors take no arguments.** Class fields don't survive between calls.
 - **Fields can't hold functions.** The wrapper offers only methods, but the types can't tell a method from a field such
   as `getX = async () => …`. `createApi()` therefore throws. A private helper can be a `#name` field.
@@ -313,7 +330,7 @@ function replaySafe(method: Function, context: ClassMethodDecoratorContext): voi
 ### How wrapping works
 
 `createApi()` returns a `Proxy`. It exposes the public methods found on the implementation's prototypes below `ApiBase`,
-plus `authenticate`, `close` and `Symbol.asyncDispose`. Any other property is `undefined`. That includes `then`: the
+plus `authenticate`, `close`, `invalidate` and `Symbol.asyncDispose`. Any other property is `undefined`. That includes `then`: the
 proxy is returned from an async function, so exposing `then` would make `await` treat it as a promise.
 
 `login()` and `isLoggedOut()` are never exposed. Other methods marked `protected` or `private` are hidden by the types
@@ -362,6 +379,12 @@ sequenceDiagram
   end
 ```
 
+0. **For a `@cached` method, look in the cache.** A hit is returned at once: no browser, no credentials, no page turn,
+   and also while the site has asked for fewer requests. After a miss the call goes on as below. A result that passed
+   step 5, and isn't `null` or `undefined`, is stored, unless something was invalidated meanwhile or the key of the
+   session that produced it is no longer the stored one. A result that can't be stored is still returned, with a warning.
+   The entry is looked up by method name, `version`, `baseURL` and arguments. A call through `this` inside another method
+   isn't cached.
 1. **Get a signed-in browser context.** Start the browser on first use. Load the saved session, or log in if there isn't
    one.
 2. **Make a new instance and page.** Parallel calls never share `this.page`.
@@ -524,6 +547,13 @@ covers sessions, traces, screenshots and any later kind of saved data. There is 
 Files are stored in `%LOCALAPPDATA%\lempuyang\<id>\`, where `<id>` is the first 32 hexadecimal characters of the SHA-256
 of the JSON array `[site, account]`. Folder names therefore don't show account names. The session file is `session.bin`.
 
+A cached result is one file, `<cacheDir>\<id>\<method>\<entry>.bin`, where `cacheDir` is `cache` in the folder above
+unless `createApi()` is given another. `<method>` is part of a hash of the method's name, and `<entry>` is an HMAC of the
+entry's name with the account's key, so that neither can be guessed from outside. The content is what `v8.serialize`
+makes of the result and the time it was stored, sealed like a session, with the entry name also authenticated.
+`invalidate()` deletes only this account's folder. `credentials delete` removes the default folder; files in another
+`cacheDir` stay behind, unreadable.
+
 ### Only the target site's session is saved
 
 Playwright's saved state covers *every* site in the browser. After a login through another service, such as a company
@@ -554,6 +584,9 @@ plaintext. Sessions are stored in files and not in the keyring because Credentia
 - **Google sign-in doesn't work.** In a test, Google refused the browser that lempuyang uses, even in a visible window
   with a person typing. Phone handover isn't expected to help, because it controls the same kind of browser, though that
   hasn't been tested. A site needs its own password, or another login that doesn't go through Google.
+- **The cache has no size limit,** and an entry nobody asks for again stays until it is invalidated.
+- **Identical calls made at the same time each load the page.**
+- **`invalidate()` doesn't reach another running program,** which may still store a result it was reading.
 - **`sessionStorage` isn't saved.** Playwright doesn't include it. A site that keeps its login there will need a login
   for each run until support is added.
 - **Chromium's temporary profile isn't encrypted by lempuyang.** While running, the browser writes to temporary

@@ -50,6 +50,8 @@ To show it without an account, `mise run demo-offline` does the same against loc
 - The reference project: `mise.toml`, MIT `LICENSE`, tests, and a README that states the site's position on automation at
   the top
 - A search method and a method for one listing, both `@replaySafe`
+- A result cache in lempuyang, `@cached()`, used by both methods, to keep the load on the site low
+- `cache-clear`, a `--refresh` flag and a `refresh` tool input, to read the site again
 - `login()` for the username and password form, treating anything unexpected as a challenge
 - `sign-in` (visible, for development), `search` and `demo-offline`
 - An MCP server with two tools, both reading only
@@ -81,6 +83,9 @@ interface ListingsApi {
 - **Challenges stop everything.** `isLoggedOut()` returns `true` on login, challenge and unknown account pages, and
   `login()` throws `HumanActionRequiredError` when it sees one.
 - **Page text is data.** Return it as text and never run it or treat it as instructions.
+- **A listing is loaded once.** It is kept until invalidated, and a search for an hour. What is returned is cached, not
+  pages or requests, so a search that asks for more results still loads them. Each result says when it was read,
+  `fetchedAt`. See [data at rest](../design.md#data-at-rest).
 
 ## Tasks
 
@@ -103,6 +108,7 @@ All use the local test pages, served on localhost. Tests pass the implementation
 - One listing returns all fields, and leaves out optional ones that aren't shown.
 - A challenge page causes `HumanActionRequiredError` after one attempt.
 - `limit: 51` is refused.
+- Repeating a search or reading a listing again loads no page, until it is invalidated.
 - Tests fail if anything requests an address other than localhost.
 - Both MCP tools work against the test pages, and no other tools are offered except `sign_in`.
 - The project imports only from `@mhvelplund/lempuyang` and `@mhvelplund/lempuyang/mcp`, not from its internal files.

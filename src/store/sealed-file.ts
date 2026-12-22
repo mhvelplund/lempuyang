@@ -3,11 +3,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export interface Binding {
-  site: string;
-  account: string;
-  kind: "session";
-}
+export type Binding = { site: string; account: string } & ({ kind: "session" } | { kind: "cache"; entry: string });
 
 const MAGIC = Buffer.from("LPYG");
 const VERSION = 1;
@@ -15,8 +11,11 @@ const NONCE_END = 17;
 const TAG_END = 33;
 
 // <dc binding>
-const additionalData = ({ site, account, kind }: Binding) =>
-  Buffer.from(JSON.stringify([VERSION, site, account, kind]));
+const additionalData = (binding: Binding) => {
+  const { site, account, kind } = binding;
+  const entry = binding.kind === "cache" ? [binding.entry] : [];
+  return Buffer.from(JSON.stringify([VERSION, site, account, kind, ...entry]));
+};
 // </dc binding>
 
 export function seal(key: Buffer, binding: Binding, plain: Buffer): Buffer {

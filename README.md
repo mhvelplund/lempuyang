@@ -119,7 +119,7 @@ decorators directly, so compile with `tsc`.
 ### Rules for authors
 
 - Public methods must return a promise. Others are left out of the wrapper's type.
-- `authenticate` and `close` are reserved.
+- `authenticate`, `close` and `invalidate` are reserved.
 - Constructors take no arguments, and class fields don't survive between calls.
 - A field can't hold a function, such as `getX = async () => …`. `createApi()` throws. Write a method, or `#getX` for a
   private helper.
@@ -129,6 +129,36 @@ decorators directly, so compile with `tsc`.
 - Mark a method `@replaySafe` only if running it twice is harmless.
 - An update method must wait for the site's answer before it returns, or a login page that arrives later goes unnoticed.
 - Extra pages you open through `this.context` are yours to close and check.
+
+## Caching
+
+A method marked `@cached()` keeps what it returns, so the same question doesn't load the site again.
+
+```ts
+import { cached, replaySafe } from "@mhvelplund/lempuyang";
+
+// In the class:
+@replaySafe
+@cached({ maxAgeMs: 3_600_000 })
+async getInvoices(): Promise<Invoice[]> { … }
+
+// In the caller:
+await invoices.invalidate("getInvoice", "INV-002");   // One result
+await invoices.invalidate("getInvoices");             // One method's results
+await invoices.invalidate();                          // Everything
+```
+
+- **A cached result can be out of date.** Without `maxAgeMs` it is kept until you invalidate it. Put the time it was read
+  into the result if the reader needs to know.
+- **A cached method must also be `@replaySafe`,** because a cached call doesn't run it. `createApi()` throws otherwise.
+- **A hit does nothing else:** no browser, no login and no page load.
+- **Arguments must be plain data:** strings, finite numbers, booleans, `null`, `undefined`, arrays and plain objects.
+- **Results are copies.** Dates and maps survive, but an instance of a class comes back as a plain object.
+- **`null` and `undefined` aren't kept,** and neither is a call that failed.
+- **Raise `version`,** as in `@cached({ version: 2 })`, when the shape or parsing of a result changes.
+- **A call through `this`,** from another method of the class, isn't cached.
+- **Results are stored encrypted** in the account's data folder, or in `cacheDir` if you pass it to `createApi()`. A new
+  username, or `credentials delete`, ends the use of old results. There is no size limit.
 
 ## Two-factor login
 

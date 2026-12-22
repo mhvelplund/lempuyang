@@ -27,6 +27,8 @@ export class AccountStore {
   readonly folder: string;
   private readonly secrets: SecretStore;
   private readonly binding: Binding;
+  /** As used in keyring entries and additional data. */
+  readonly names: { site: string; account: string };
   private readonly sessionFile: string;
 
   constructor(
@@ -37,7 +39,8 @@ export class AccountStore {
     const id = createHash("sha256").update(JSON.stringify([fold(site), fold(account)])).digest("hex").slice(0, 32);
     this.folder = path.join(platform.dataRoot, id);
     this.secrets = platform.secrets;
-    this.binding = { site: fold(site), account: fold(account), kind: "session" };
+    this.names = { site: fold(site), account: fold(account) };
+    this.binding = { ...this.names, kind: "session" };
     this.sessionFile = path.join(this.folder, "session.bin");
   }
 
@@ -103,7 +106,8 @@ export class AccountStore {
     return existed;
   }
 
-  private async getKey(): Promise<Buffer | null> {
+  /** The stored key, without making one. */
+  async getKey(): Promise<Buffer | null> {
     const stored = await this.secrets.get(entryName("key", this.site, this.account));
     const key = stored === null ? null : Buffer.from(stored, "base64");
     return key?.length === 32 ? key : null;

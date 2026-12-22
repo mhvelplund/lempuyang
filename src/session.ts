@@ -20,6 +20,8 @@ export interface Lease {
   context: BrowserContext;
   generation: number;
   freshLogin: boolean;
+  /** The key that was current when this session was made. */
+  key: Buffer;
   release(): Promise<void>;
 }
 
@@ -28,6 +30,7 @@ interface Working {
   context: BrowserContext;
   generation: number;
   state: StorageState;
+  key: Buffer;
   leases: number;
   expired: boolean;
   /** Saved for a key that has since been replaced, so it may belong to another user. */
@@ -81,6 +84,7 @@ export class SessionManager {
       context: leased.context,
       generation: leased.generation,
       freshLogin: waited,
+      key: leased.key,
       release: async () => {
         if (released) return;
         released = true;
@@ -122,6 +126,11 @@ export class SessionManager {
   private async persist(state: StorageState): Promise<void> {
     // <dc save-only-with-stored-key/>
     if (this.key && (await this.account.hasKey(this.key))) await this.account.saveSession(this.key, state);
+  }
+
+  /** The key, if it is still the stored one. */
+  async verifiedKey(key: Buffer): Promise<Buffer | null> {
+    return (await this.account.hasKey(key)) ? key : null;
   }
 
   async authenticate({ headed, timeoutMs }: AuthenticateOptions = {}): Promise<void> {
@@ -302,7 +311,7 @@ export class SessionManager {
       storageState: state,
     });
     const old = this.current;
-    this.current = { browser, context, generation, state, leases: 0, expired: false };
+    this.current = { browser, context, generation, state, key: this.key!, leases: 0, expired: false };
     if (old) await this.closeIfUnused(old);
   }
 

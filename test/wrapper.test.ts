@@ -38,6 +38,7 @@ function fakeRunner() {
   const calls: unknown[] = [];
   const runner: CallRunner = {
     run: async (name, args) => (calls.push([name, args]), name),
+    invalidate: async (name, args) => void calls.push(["invalidate", name, args]),
     authenticate: async () => void calls.push("authenticate"),
     close: async () => void calls.push("close"),
   };

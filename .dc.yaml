@@ -10,8 +10,28 @@ root: true
 
     **Alternatives:** a key per account alone would not catch a file of another kind under the same account.
 
-    **Do not change if:** session files already exist. Any change to this array makes every saved session unreadable,
-    which costs one login per account.
+    A cache entry adds its file name, so that one entry renamed to another fails to open.
+
+    **Do not change if:** session files already exist. Any change to a session's array makes every saved session
+    unreadable, which costs one login per account.
+"src/store/result-cache.ts":
+  cache-entry-names: |
+    A cache entry's file name is an HMAC of its key text with the account's key.
+
+    **Why:** arguments are often guessable, such as a short number. With a plain hash, anyone who can list the folder
+    could try values and learn what was asked for.
+
+    **Do not change if:** tempted to use a plain hash to find entries without the key.
+  one-change-at-a-time: |
+    Writes and removals run one at a time, and a write first checks that nothing was invalidated since its result was
+    read.
+
+    **Why:** an invalidation that arrives while a result is being fetched or written must not leave the older result
+    behind. The count goes up before the removal is queued, so a queued write gives up, and a running one ends before
+    the removal.
+
+    **Alternatives:** a count per method would let unrelated results be stored, for more bookkeeping. This only covers
+    one program; another program can still write after a removal.
 "src/cli/credentials.ts":
   new-user-new-session: |
     A changed username deletes the saved session before the new credentials are stored.
@@ -37,6 +57,26 @@ root: true
 
     **Alternatives:** rejecting only `async` functions would miss an arrow that returns a promise. Checking for that
     would mean calling it. The cost of the simple rule is that private helpers must be methods or `#name` fields.
+  cached-needs-replay-safe: |
+    A `@cached` method must also be `@replaySafe`, or `createApi()` throws.
+
+    **Why:** a cached call returns without running the method. For a method that changes something, the change would
+    silently not be made.
+  cache-outside-the-call: |
+    The cache is read before anything else happens to a call, and written after it has succeeded.
+
+    **Why:** a hit starts no browser, needs no credentials, uses no page turn, and answers while the site has asked for
+    fewer requests. Only a value that passed `isLoggedOut()` comes back from `runCall()`, so a login page's content is
+    never stored. `null` and `undefined` aren't stored, so "not found" is never permanent.
+
+    **Alternatives:** caching pages or requests would interfere with a page's own scripts, such as loading more results.
+  cache-with-verified-key: |
+    A result is stored with the key of the session that produced it, and only while that key is still the stored one.
+
+    **Why:** the username can change while a call runs. Its result belongs to the old user, and by then the session's
+    current key may already be the new user's.
+
+    **Alternatives:** asking for the current key when writing would store the old user's result for the new one.
   omit-not-never: |
     Members that don't return a promise are removed from the wrapper's type, not typed as `never`.
 

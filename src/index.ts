@@ -1,6 +1,8 @@
 export { ApiBase, type CodeField, type Credentials, type LoginForm } from "./api-base.js";
+export { cached, type CachedOptions } from "./cached.js";
 export {
   createApi,
+  type ApiCache,
   type ApiMethods,
   type ApiSession,
   type AuthenticateOptions,

@@ -1,12 +1,15 @@
 import type { BrowserContextOptions, LaunchOptions } from "playwright";
 import { ApiBase } from "./api-base.js";
+import { cachePolicy, type CachedOptions } from "./cached.js";
 import { runCall, type CallControl } from "./call.js";
 import { LempuyangError } from "./errors.js";
 import type { HumanPrompts } from "./human.js";
 import { defaultPlatform, type Platform } from "./platform/index.js";
+import { isReplaySafe } from "./replay-safe.js";
 import { abandonable, registerControl } from "./scoped.js";
 import { SessionManager } from "./session.js";
 import { AccountStore } from "./store/account.js";
+import { ResultCache } from "./store/result-cache.js";
 
 export interface CreateApiOptions {
   /** Keyring name for the site, such as "acme". */
@@ -20,6 +23,8 @@ export interface CreateApiOptions {
   sessionHosts?: string[];
   /** Time between page loads. Default 1000. */
   minPageIntervalMs?: number;
+  /** Where @cached results are kept. Default "cache" in the account's data folder. */
+  cacheDir?: string;
   /** How to reach the user. Default none. */
   prompts?: HumanPrompts;
   /** Passed to Playwright. */
@@ -30,6 +35,14 @@ export interface CreateApiOptions {
 export interface ApiSession extends AsyncDisposable {
   authenticate(options?: AuthenticateOptions): Promise<void>;
   close(): Promise<void>;
+}
+
+export interface ApiCache<A> {
+  /** Everything, one method's results, or the result for these arguments. */
+  invalidate<K extends keyof A & string>(
+    method?: K,
+    ...args: A[K] extends (...args: infer P) => any ? P | [] : never
+  ): Promise<void>;
 }
 
 export interface AuthenticateOptions {
@@ -44,11 +57,12 @@ export type ApiMethods<T> = { [K in keyof T as T[K] extends (...args: any[]) => 
 
 export interface CallRunner {
   run(name: string, args: unknown[]): Promise<unknown>;
+  invalidate(method: string | undefined, args: unknown[]): Promise<void>;
   authenticate(options?: AuthenticateOptions): Promise<void>;
   close(): Promise<void>;
 }
 
-const RESERVED = ["authenticate", "close"];
+const RESERVED = ["authenticate", "close", "invalidate"];
 
 function publicMethods(implementation: new () => ApiBase): string[] {
   // <dc no-then/>
@@ -87,7 +101,34 @@ function rejectFunctionFields(implementation: new () => ApiBase): void {
 }
 // </dc no-function-fields>
 
-export function wrap<T extends ApiBase>(implementation: new () => T, runner: CallRunner): ApiMethods<T> & ApiSession {
+type Api<T> = ApiMethods<T> & ApiSession & ApiCache<ApiMethods<T>>;
+
+/** The options of each @cached method, by name. */
+function cachedMethods(implementation: new () => ApiBase): Map<string, CachedOptions> {
+  const found = new Map<string, CachedOptions>();
+  for (const name of publicMethods(implementation)) {
+    const method: Function = (implementation.prototype as any)[name];
+    const policy = cachePolicy(method);
+    if (!policy) continue;
+    // <dc cached-needs-replay-safe>
+    if (!isReplaySafe(method)) {
+      throw new LempuyangError(`${implementation.name}.${name} is @cached, so it must also be @replaySafe.`);
+    }
+    // </dc cached-needs-replay-safe>
+    if (policy.maxAgeMs !== undefined && !(policy.maxAgeMs > 0)) {
+      throw new LempuyangError(`${implementation.name}.${name} needs a maxAgeMs above zero.`);
+    }
+    found.set(name, policy);
+  }
+  return found;
+}
+
+function warnNotCached(error: unknown): void {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  process.emitWarning(`lempuyang couldn't cache a result${code ? ` (${code})` : ""}.`);
+}
+
+export function wrap<T extends ApiBase>(implementation: new () => T, runner: CallRunner): Api<T> {
   const names = publicMethods(implementation);
   rejectFunctionFields(implementation);
   const members = new Map<string | symbol, Function>(
@@ -95,9 +136,10 @@ export function wrap<T extends ApiBase>(implementation: new () => T, runner: Cal
   );
   members.set("authenticate", (options?: AuthenticateOptions) => runner.authenticate(options));
   members.set("close", () => runner.close());
+  members.set("invalidate", (method?: string, ...args: unknown[]) => runner.invalidate(method, args));
   members.set(Symbol.asyncDispose, () => runner.close());
   const target = Object.freeze(Object.create(null) as object);
-  return new Proxy(target, { get: (_target, property) => members.get(property) }) as ApiMethods<T> & ApiSession;
+  return new Proxy(target, { get: (_target, property) => members.get(property) }) as Api<T>;
 }
 
 function isHost(value: string): boolean {
@@ -111,6 +153,7 @@ function isHost(value: string): boolean {
 function validate(options: CreateApiOptions): void {
   if (!options.site) throw new LempuyangError("site can't be empty.");
   if (options.account === "") throw new LempuyangError("account can't be empty.");
+  if (options.cacheDir === "") throw new LempuyangError("cacheDir can't be empty.");
   if (!/^https?:$/.test(URL.parse(options.baseURL)?.protocol ?? "")) {
     throw new LempuyangError("baseURL must be an http or https URL.");
   }
@@ -123,13 +166,48 @@ export async function createApiWith<T extends ApiBase>(
   implementation: new () => T,
   options: CreateApiOptions,
   platform: Platform,
-): Promise<ApiMethods<T> & ApiSession> {
+): Promise<Api<T>> {
   validate(options);
   const account = new AccountStore(platform, options.site, options.account ?? "default");
   const session = new SessionManager(implementation, options, account);
+  const policies = cachedMethods(implementation);
+  const cache = new ResultCache(account, options);
+
+  // <dc cache-outside-the-call>
+  async function call(name: string, args: unknown[], control?: CallControl): Promise<unknown> {
+    const policy = policies.get(name);
+    if (!policy) return runCall(session, implementation, options, name, args, control);
+    const hit = await cache.read(name, args, policy);
+    if (hit) return hit.value;
+    const asGiven = structuredClone(args);
+    const since = cache.revision;
+    let usedKey: Buffer | undefined;
+    const value = await runCall(session, implementation, options, name, args, control, (key) => (usedKey = key));
+    if (value !== null && value !== undefined && usedKey) {
+      try {
+        // <dc cache-with-verified-key>
+        const key = await session.verifiedKey(usedKey);
+        if (key) await cache.write(name, asGiven, policy, value, key, since);
+        // </dc cache-with-verified-key>
+      } catch (error) {
+        warnNotCached(error);
+      }
+    }
+    return value;
+  }
+  // </dc cache-outside-the-call>
+
+  async function invalidate(method: string | undefined, args: unknown[]): Promise<void> {
+    if (method === undefined) return cache.remove();
+    const policy = policies.get(method);
+    if (!policy) throw new LempuyangError(`"${method}" isn't a @cached method.`);
+    await cache.remove(method, args, policy);
+  }
+
   const make = (control?: CallControl) =>
     wrap(implementation, {
-      run: (name, args) => session.run(() => runCall(session, implementation, options, name, args, control)),
+      run: (name, args) => session.run(() => call(name, args, control)),
+      invalidate: (method, args) => session.run(() => invalidate(method, args)),
       authenticate: (authentication) => session.run(() => session.authenticate(authentication)),
       close: () => session.close(),
     });
@@ -158,6 +236,6 @@ export async function createApiWith<T extends ApiBase>(
 export async function createApi<T extends ApiBase>(
   implementation: new () => T,
   options: CreateApiOptions,
-): Promise<ApiMethods<T> & ApiSession> {
+): Promise<Api<T>> {
   return createApiWith(implementation, options, defaultPlatform());
 }

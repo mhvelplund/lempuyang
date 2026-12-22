@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
 import { ApiBase } from "../src/api-base.js";
-import { wrap, type CallRunner } from "../src/create-api.js";
+import { wrap, type ApiCache, type CallRunner, type createApi } from "../src/create-api.js";
 import { describeTools } from "../src/mcp/describe-tools.js";
+import type { serveMcp } from "../src/mcp/serve.js";
 
 interface Greeter {
   greet(name: string): Promise<string>;
@@ -24,7 +25,12 @@ class Impl extends ApiBase implements Greeter {
   }
 }
 
-const runner: CallRunner = { run: async () => "hi you", authenticate: async () => {}, close: async () => {} };
+const runner: CallRunner = {
+  run: async () => "hi you",
+  invalidate: async () => {},
+  authenticate: async () => {},
+  close: async () => {},
+};
 
 // Checked by the build; never run.
 export function rejectedByTheCompiler(): void {
@@ -62,4 +68,28 @@ export function toolsRejectedByTheCompiler(): void {
     // @ts-expect-error effect is required
     silent: { description: "", input, call: (api, { name }) => api.greet(name) },
   });
+}
+
+// Checked by the build; never run.
+export async function cacheTypes(make: typeof createApi, serve: typeof serveMcp): Promise<void> {
+  const api = await make(Impl, { site: "a", baseURL: "https://a.example" });
+  void api.invalidate();
+  void api.invalidate("greet");
+  void api.invalidate("greet", "you");
+  // @ts-expect-error a method the API doesn't have
+  void api.invalidate("shout");
+  // @ts-expect-error a wrong argument type
+  void api.invalidate("greet", 1);
+  const tools = describeTools<Greeter & ApiCache<Greeter>>()({
+    hello: {
+      description: "",
+      effect: "reads",
+      input: z.object({}),
+      call: async (scoped) => {
+        await scoped.invalidate("greet");
+        return scoped.greet("you");
+      },
+    },
+  });
+  void serve(api, tools, { name: "test" });
 }
