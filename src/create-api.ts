@@ -62,9 +62,25 @@ function publicMethods(implementation: new () => ApiBase): string[] {
   return [...methods].filter(([, exposed]) => exposed).map(([name]) => name);
 }
 
+// <dc no-function-fields>
+function rejectFunctionFields(implementation: new () => ApiBase): void {
+  const instance = new implementation();
+  for (const name of Object.getOwnPropertyNames(instance)) {
+    if (typeof Object.getOwnPropertyDescriptor(instance, name)?.value === "function") {
+      throw new LempuyangError(
+        `${implementation.name} has a function in the field "${name}". ` +
+          `Write it as a method, or as #${name} if only the class uses it.`,
+      );
+    }
+  }
+}
+// </dc no-function-fields>
+
 export function wrap<T extends ApiBase>(implementation: new () => T, runner: CallRunner): ApiMethods<T> & ApiSession {
+  const names = publicMethods(implementation);
+  rejectFunctionFields(implementation);
   const members = new Map<string | symbol, Function>(
-    publicMethods(implementation).map((name) => [name, (...args: unknown[]) => runner.run(name, args)]),
+    names.map((name) => [name, (...args: unknown[]) => runner.run(name, args)]),
   );
   members.set("authenticate", () => runner.authenticate());
   members.set("close", () => runner.close());

@@ -109,6 +109,8 @@ decorators directly, so compile with `tsc`.
 - Public methods must return a promise. Others are left out of the wrapper's type.
 - `authenticate` and `close` are reserved.
 - Constructors take no arguments, and class fields don't survive between calls.
+- A field can't hold a function, such as `getX = async () => …`. `createApi()` throws. Write a method, or `#getX` for a
+  private helper.
 - `isLoggedOut()` answers for the current page, quickly. It returns `true` on every page that isn't usable as a
   signed-in user. It doesn't navigate or wait for elements.
 - `startPath` must need a login.

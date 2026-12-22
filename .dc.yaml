@@ -28,6 +28,14 @@ root: true
     promise and call it instead of resolving to the wrapper.
 
     **Do not change if:** `createApi()` returns a promise.
+  no-function-fields: |
+    `createApi()` builds one instance and throws if a field holds a function.
+
+    **Why:** the wrapper exposes methods found on prototypes, while a field lives on the instance. TypeScript types them
+    alike, so a call would compile and then fail with "not a function".
+
+    **Alternatives:** rejecting only `async` functions would miss an arrow that returns a promise. Checking for that
+    would mean calling it. The cost of the simple rule is that private helpers must be methods or `#name` fields.
   omit-not-never: |
     Members that don't return a promise are removed from the wrapper's type, not typed as `never`.
 

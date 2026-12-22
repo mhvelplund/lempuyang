@@ -289,6 +289,8 @@ function replaySafe(method: Function, context: ClassMethodDecoratorContext): voi
   method, or assigning the result to an interface that needs it, doesn't compile.
 - **`authenticate` and `close` are reserved.** `createApi()` throws if an implementation defines either.
 - **Constructors take no arguments.** Class fields don't survive between calls.
+- **Fields can't hold functions.** The wrapper offers only methods, but the types can't tell a method from a field such
+  as `getX = async () => …`. `createApi()` therefore throws. A private helper can be a `#name` field.
 - **`isLoggedOut()` answers for the current page, quickly.** It returns `true` on *every* page that isn't usable as a
   signed-in user: the login form, a TOTP prompt, a challenge. It must not navigate or wait for elements.
 - **`startPath` must need a login.** On a page that looks the same to everyone, the check proves nothing.

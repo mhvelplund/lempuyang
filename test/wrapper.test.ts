@@ -77,6 +77,44 @@ describe("wrapper", () => {
     expect(() => wrap(Sub, fakeRunner().runner)).toThrow(`"${name}"`);
   });
 
+  class AsyncArrow extends Parent {
+    getX = async () => 1;
+  }
+  class PlainArrow extends Parent {
+    getX = () => Promise.resolve(1);
+  }
+  class Assigned extends Parent {
+    getX: () => Promise<number>;
+    constructor() {
+      super();
+      this.getX = async () => 1;
+    }
+  }
+  class Shadowing extends Parent {
+    override inherited = async () => 1;
+  }
+
+  test.each<[new () => Parent, string]>([
+    [AsyncArrow, "getX"],
+    [PlainArrow, "getX"],
+    [Assigned, "getX"],
+    [Shadowing, "inherited"],
+  ])("a function in a field of %o throws and names it", (implementation, name) => {
+    expect(() => wrap(implementation, fakeRunner().runner)).toThrow(`field "${name}"`);
+  });
+
+  test("data fields and private # functions are accepted", async () => {
+    class Allowed extends Parent {
+      selector = "tbody tr";
+      options = { limit: 1 };
+      #double = (a: number) => a * 2;
+      async use() {
+        return this.#double(1);
+      }
+    }
+    expect(await wrap(Allowed, fakeRunner().runner).use()).toBe("use");
+  });
+
   test.each(["readPage", "readContext"] as const)("%s on an object made with new mentions createApi()", (name) => {
     expect(() => new Child()[name]()).toThrow("createApi()");
   });
