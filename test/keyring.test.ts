@@ -1,0 +1,26 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, test } from "vitest";
+import { WindowsKeyring } from "../src/platform/windows.js";
+
+const keyring = new WindowsKeyring(`lempuyang-test-${randomUUID()}`);
+const names = ["credentials:demo:default", "key:demo:default"];
+
+afterEach(async () => {
+  for (const name of names) await keyring.delete(name);
+});
+
+describe("Windows keyring", () => {
+  test("set, get, list and delete", async () => {
+    expect(await keyring.get(names[0]!)).toBeNull();
+    await keyring.set(names[0]!, "first-secret");
+    await keyring.set(names[1]!, "second-secret");
+    expect((await keyring.get(names[0]!)) === "first-secret").toBe(true);
+
+    const listed = await keyring.list();
+    expect(listed.sort()).toEqual(names);
+    expect(JSON.stringify(listed).includes("secret")).toBe(false);
+
+    expect(await keyring.delete(names[0]!)).toBe(true);
+    expect(await keyring.delete(names[0]!)).toBe(false);
+  });
+});

@@ -1,2 +1,5 @@
 /.ignore/
 /.claude/worktrees/
+node_modules/
+dist/
+build/

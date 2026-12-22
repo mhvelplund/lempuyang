@@ -1,0 +1,42 @@
+[tools]
+node = "26.15.1"
+
+[tools."http:dc"]
+version = "1.5.0"
+url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-x86_64-pc-windows-msvc.exe"
+checksum = "sha256:ef486df5006f2b7b8be2c512b8cd6dfe622b17452f5555675ee224a933ead67f"
+bin = "dc"
+
+[tools."http:dc-typescript"]
+version = "1.5.0"
+url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-typescript-x86_64-pc-windows-msvc.exe"
+checksum = "sha256:36bb96a47dce2266426c900fa9855453c43370edacee568cbfb958802b1a6d67"
+bin = "dc-typescript"
+
+[tasks.setup]
+run = ["npm ci", "npx playwright install --no-shell chromium"]
+
+[tasks.build]
+run = [
+  "node -e \"for (const d of ['dist','build']) require('node:fs').rmSync(d, {recursive: true, force: true})\"",
+  "npx tsc -p tsconfig.json",
+  "npx tsc -p tsconfig.test.json",
+]
+
+[tasks.test]
+depends = ["build"]
+run = "npx vitest run"
+
+[tasks.lint]
+run = [
+  "npx tsc --noEmit -p tsconfig.test.json",
+  "dc lint src",
+  "dc lint test",
+  "dc lint examples",
+]
+
+[tasks.demo-site]
+run = "node build/examples/demo-site/main.js"
+
+[tasks.demo]
+run = "node build/examples/demo-site/demo.js"

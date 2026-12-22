@@ -1,0 +1,102 @@
+import { createHash, randomBytes } from "node:crypto";
+import { readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { CredentialsMissingError, LempuyangError } from "../errors.js";
+import type { Platform, SecretStore } from "../platform/index.js";
+import type { StorageState } from "../site-state.js";
+import { open, seal, writeAtomic, type Binding } from "./sealed-file.js";
+
+export interface StoredCredentials {
+  username: string;
+  password: string;
+}
+
+const entryName = (kind: "credentials" | "key", site: string, account: string) =>
+  `${kind}:${encodeURIComponent(site)}:${encodeURIComponent(account)}`;
+
+export class AccountStore {
+  readonly folder: string;
+  private readonly secrets: SecretStore;
+  private readonly binding: Binding;
+  private readonly sessionFile: string;
+
+  constructor(
+    platform: Platform,
+    readonly site: string,
+    readonly account: string,
+  ) {
+    const id = createHash("sha256").update(JSON.stringify([site, account])).digest("hex").slice(0, 32);
+    this.folder = path.join(platform.dataRoot, id);
+    this.secrets = platform.secrets;
+    this.binding = { site, account, kind: "session" };
+    this.sessionFile = path.join(this.folder, "session.bin");
+  }
+
+  async getCredentials(): Promise<StoredCredentials> {
+    const stored = await this.secrets.get(entryName("credentials", this.site, this.account));
+    if (stored === null) throw new CredentialsMissingError(this.site, this.account);
+    try {
+      const { username, password } = JSON.parse(stored) as Partial<StoredCredentials>;
+      if (typeof username === "string" && typeof password === "string") return { username, password };
+    } catch {
+      // The parser's message would quote the stored text.
+    }
+    throw new LempuyangError(`The stored credentials for site "${this.site}" can't be read. Set them again.`);
+  }
+
+  async setCredentials({ username, password }: StoredCredentials): Promise<void> {
+    await this.secrets.set(entryName("credentials", this.site, this.account), JSON.stringify({ username, password }));
+  }
+
+  async getOrCreateKey(): Promise<Buffer> {
+    const existing = await this.getKey();
+    if (existing) return existing;
+    const key = randomBytes(32);
+    await this.secrets.set(entryName("key", this.site, this.account), key.toString("base64"));
+    return key;
+  }
+
+  async loadSession(): Promise<StorageState | null> {
+    const key = await this.getKey();
+    if (!key) return null;
+    let sealed: Buffer;
+    try {
+      sealed = await readFile(this.sessionFile);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+    const plain = open(key, this.binding, sealed);
+    return plain ? (JSON.parse(plain.toString()) as StorageState) : null;
+  }
+
+  async saveSession(key: Buffer, state: StorageState): Promise<void> {
+    await writeAtomic(this.sessionFile, seal(key, this.binding, Buffer.from(JSON.stringify(state))));
+  }
+
+  async deleteSession(): Promise<void> {
+    await rm(this.sessionFile, { force: true });
+  }
+
+  async deleteAll(): Promise<boolean> {
+    const existed = await this.secrets.delete(entryName("credentials", this.site, this.account));
+    await this.secrets.delete(entryName("key", this.site, this.account));
+    await rm(this.folder, { recursive: true, force: true, maxRetries: 5 });
+    return existed;
+  }
+
+  private async getKey(): Promise<Buffer | null> {
+    const stored = await this.secrets.get(entryName("key", this.site, this.account));
+    const key = stored === null ? null : Buffer.from(stored, "base64");
+    return key?.length === 32 ? key : null;
+  }
+}
+
+export async function listAccounts(secrets: SecretStore): Promise<{ site: string; account: string }[]> {
+  const names = await secrets.list();
+  return names
+    .map((name) => name.split(":"))
+    .filter((parts) => parts.length === 3 && parts[0] === "credentials")
+    .map(([, site, account]) => ({ site: decodeURIComponent(site!), account: decodeURIComponent(account!) }))
+    .sort((a, b) => a.site.localeCompare(b.site) || a.account.localeCompare(b.account));
+}

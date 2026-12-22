@@ -83,7 +83,7 @@ A single Node program using `node:http`, with all data in memory. It listens on 
 
 | Route | Behavior |
 |---|---|
-| `GET /login`, `POST /login` | Form login. Success sets the cookie and redirects to `/invoices`. Failure shows the form with an error. |
+| `GET /login`, `POST /login` | Form login. Success sets the cookie and redirects to `/invoices`. Failure shows the form with an error. A signed-in `GET` redirects to `/invoices`. |
 | `GET /invoices` | A table of three invoices, `INV-001` to `INV-003` |
 | `GET /invoices/:id`, `POST /invoices/:id` | Edit form and update |
 | `POST /__test/expire-sessions` | Ends every session |

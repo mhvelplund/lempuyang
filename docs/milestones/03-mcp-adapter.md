@@ -88,7 +88,7 @@ await serveMcp(invoices, invoiceTools, {
 - `call` connects the tool's named inputs to the method. The compiler checks both sides.
 - `sign_in` is a reserved name.
 
-These live in a separate entry point, `lempuyang/mcp`, which uses `@modelcontextprotocol/server` and Zod as optional
+These live in a separate entry point, `@mhvelplund/lempuyang/mcp`, which uses `@modelcontextprotocol/server` and Zod as optional
 peer dependencies. Library users who don't import it need neither.
 
 ## Behavior

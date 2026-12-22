@@ -85,7 +85,7 @@ interface ListingsApi {
 ## Tasks
 
 1. Read the private notes and check the risks below. The account's holder does any step that needs a login.
-2. Set up the project, with `"lempuyang": "file:../lempuyang"`.
+2. Set up the project, with `"@mhvelplund/lempuyang": "file:../lempuyang"`.
 3. Write small HTML test pages by hand: results, no results, a listing, login, a challenge. Copy the structure, not real
    content.
 4. Build the parsing against those pages.
@@ -105,7 +105,7 @@ All use the local test pages, served on localhost. Tests pass the implementation
 - `limit: 51` is refused.
 - Tests fail if anything requests an address other than localhost.
 - Both MCP tools work against the test pages, and no other tools are offered except `sign_in`.
-- The project imports only from `lempuyang` and `lempuyang/mcp`, not from its internal files.
+- The project imports only from `@mhvelplund/lempuyang` and `@mhvelplund/lempuyang/mcp`, not from its internal files.
 
 The live demo is a manual check and isn't part of `mise run test`.
 

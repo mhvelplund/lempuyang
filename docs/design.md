@@ -3,7 +3,7 @@
 Lempuyang is a TypeScript framework for putting a typed API in front of a website that doesn't offer one. It is named
 after [Pura Lempuyang Luhur], the gateway to heaven.
 
-Status: design only. The build order is in [milestones].
+Status: milestone 1 (MVP) is built; later milestones are design only. The build order is in [milestones].
 
 Choices marked **(designer's call)** are the designer's own and were not requirements. They can be changed.
 
@@ -285,8 +285,8 @@ function replaySafe(method: Function, context: ClassMethodDecoratorContext): voi
 
 ### Rules for authors
 
-- **Public methods must return a promise.** `ApiMethods<T>` maps any other public method to `never`, so calling it, or
-  assigning the result to an interface that needs it, doesn't compile.
+- **Public methods must return a promise.** `ApiMethods<T>` leaves every other public member out, so calling such a
+  method, or assigning the result to an interface that needs it, doesn't compile.
 - **`authenticate` and `close` are reserved.** `createApi()` throws if an implementation defines either.
 - **Constructors take no arguments.** Class fields don't survive between calls.
 - **`isLoggedOut()` answers for the current page, quickly.** It returns `true` on *every* page that isn't usable as a
@@ -397,13 +397,16 @@ software is in control. **If a site refuses such a browser, lempuyang doesn't su
 Scripts, and assistants in particular, can load pages much faster than a person. Lempuyang therefore spaces them out:
 
 - **Spacing.** Page loads start at least `minPageIntervalMs` apart, one second by default. This applies across parallel
-  calls and includes login pages. Authors can raise it for sensitive sites, or set it to 0 for the demo site and their
+  calls and includes login pages. The first load of a popup can't be delayed. Authors can raise it for sensitive sites, or set it to 0 for the demo site and their
   own systems.
 - **Backing off.** If a page load is answered with status 429 (too many requests), or with 503 and a `Retry-After`
   header, the call ends with `RateLimitedError`. Until the time the site gave, or for 60 seconds if it gave none, later
   calls don't contact the site. They wait if 30 seconds or less remain, and otherwise fail with the same error.
 - **No automatic repeat.** A call ended this way is never repeated, even if it is `@replaySafe`. During login, it
   doesn't count as rejected credentials.
+
+Waiting for a turn counts toward Playwright's navigation timeout, so the framework raises it to 60 seconds. A very long
+queue of calls can still time out.
 
 Only page loads are paced. What a page loads for itself, such as images and background requests, isn't. Neither is
 `context.request`, so authors call `this.waitForTurn()` before using it.
@@ -417,6 +420,14 @@ acceptable to a site that forbids it. **(designer's call: the numbers)**
 ### Closing
 
 `close()` refuses new calls, waits for running ones, then closes the browser. `await using` does this automatically.
+
+### Authenticating and saving
+
+`authenticate()` always runs one login attempt, even if the session may still be valid, and clears a remembered
+rejection. If the site still shows a signed-in page at the login form's address, no form is submitted.
+
+Saving the session is never allowed to fail a call. If it fails after a successful update, an error would invite the
+caller to send the update again, so the framework emits a process warning with the error code only.
 
 ## Credentials
 
@@ -439,7 +450,8 @@ lempuyang credentials list
 lempuyang credentials delete <site> [--account <name>]
 ```
 
-`list` prints names only. `delete` also removes that account's key and encrypted files.
+`list` prints names only. `delete` also removes that account's key and encrypted files. `set` deletes the saved session when the
+username differs from the stored one, so that calls don't continue as the old user.
 
 Credentials are passed as an argument to `login()`. The framework never puts them on `this`, in a log or in an error.
 This is a guardrail, not isolation: `login()` and the scrapers share a class, and an author can still store what they
@@ -516,8 +528,8 @@ plaintext. Sessions are stored in files and not in the keyring because Credentia
   hasn't been tested. A site needs its own password, or another login that doesn't go through Google.
 - **`sessionStorage` isn't saved.** Playwright doesn't include it. A site that keeps its login there will need a login
   for each run until support is added.
-- **Chromium's temporary profile isn't encrypted by lempuyang.** While running, the browser may write to a temporary
-  folder, which Playwright removes on close. A crash may leave it behind.
+- **Chromium's temporary profile isn't encrypted by lempuyang.** While running, the browser writes to temporary
+  folders under `%TEMP%`, which Playwright removes on close. A crash may leave them behind.
 - **Traces are briefly readable on disk** while being recorded or viewed. See [milestone 6].
 - **Other programs running as the same Windows user can read the keyring,** and so the files. Encryption protects copied
   files, backups and other users. It doesn't protect against malware in the user's own account.
@@ -597,12 +609,34 @@ challenge page arrive in milestone 2.
 
 It makes automatic login demonstrable and testable without anyone's real account.
 
+## Checked in milestone 1
+
+Each was tried on Windows 11 with the versions pinned in `mise.toml` and `package-lock.json`.
+
+- **Decorators.** `tsc` compiles standard decorators to code that Node runs. Vitest runs the compiled output.
+- **Tools.** `mise install` installs both `dc` programs from the links above, and `dc lint` finds the delegate.
+- **Keyring.** Set, get, list and delete work, and listing one service doesn't return another's entries. One entry holds
+  at most 1,280 UTF-16 code units.
+- **Sessions.** `storageState()` keeps a cookie with no expiry date, and a new context accepts it. Calling it sends no
+  request to the site and opens no page that the context reports.
+- **Browser build.** `channel: "chromium"` runs the full browser headlessly, and `install --no-shell` skips the other.
+- **Pacing.** A CDP `Fetch` pattern for documents pauses main-frame loads, including clicks, form posts and
+  cross-origin navigation, and leaves the cache on. Redirect hops carry `redirectedRequestId`, and iframes have their
+  own `frameId`.
+- **New pages.** A page that the framework didn't open, such as a popup, can't be paused on its first load. That load
+  isn't delayed; it is reported to the pacer from the context's `request` event, so that the next load is spaced after
+  it.
+- **Temporary files.** Playwright writes a `playwright-artifacts-*` and a `playwright_chromiumdev_profile-*` folder
+  under `%TEMP%`, and removes both when the browser closes.
+- **Error text.** A `fill()` that fails on a field that exists, such as a disabled one, includes the value in its
+  message. A missing field doesn't.
+
 ## Project layout
 
 ```text
 lempuyang/
   mise.toml            tools and tasks
-  package.json         one ESM package with a "lempuyang" command
+  package.json         one ESM package, @mhvelplund/lempuyang, with a "lempuyang" command
   src/                 framework
   src/cli/             command line
   src/platform/        code that depends on the operating system
@@ -619,7 +653,7 @@ lempuyang/
 - **Language:** TypeScript, compiled with `tsc`. Node can't run decorator syntax directly, so examples are compiled too.
 - **Tests:** Vitest. Browser tests use the demo site.
 - **Playwright** is a peer dependency, so the author's project controls its version.
-- **The reference project** uses `"lempuyang": "file:../lempuyang"` until the framework is published.
+- **The reference project** uses `"@mhvelplund/lempuyang": "file:../lempuyang"` until the framework is published.
 
 ### Tools
 
@@ -643,8 +677,7 @@ checksum = "sha256:36bb96a47dce2266426c900fa9855453c43370edacee568cbfb958802b1a6
 bin = "dc-typescript"
 ```
 
-`dc` finds the delegate on `PATH` under the name `dc-typescript`. This file is a starting point and hasn't been run yet.
-Checking it is the first task of [milestone 1].
+`dc` finds the delegate on `PATH` under the name `dc-typescript`.
 
 ### Director's commentary
 

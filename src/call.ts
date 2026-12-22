@@ -1,0 +1,108 @@
+import { ApiBase, bindInstance } from "./api-base.js";
+import type { CreateApiOptions } from "./create-api.js";
+import { RateLimitedError, SessionExpiredError } from "./errors.js";
+import type { ApiInternals } from "./login.js";
+import { isReplaySafe } from "./replay-safe.js";
+import type { Lease, SessionManager } from "./session.js";
+
+type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
+
+type Attempt =
+  | { result: "signed-in"; outcome: Outcome }
+  | { result: "signed-out-before" }
+  | { result: "signed-out-after"; outcome: Outcome };
+
+async function settle(work: () => Promise<unknown>): Promise<Outcome> {
+  try {
+    return { ok: true, value: await work() };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+export async function runCall(
+  session: SessionManager,
+  implementation: new () => ApiBase,
+  options: CreateApiOptions,
+  name: string,
+  args: unknown[],
+): Promise<unknown> {
+  const safe = isReplaySafe((implementation.prototype as any)[name]);
+  let started = false;
+
+  async function attempt(lease: Lease, check: boolean): Promise<Attempt> {
+    const { page, limited } = await session.openPage(lease.context);
+    const unlessLimited = <T>(work: Promise<T>) => Promise.race([limited, work]);
+    try {
+      const instance = new implementation();
+      bindInstance(instance, { page, context: lease.context, waitForTurn: () => session.waitForTurn() });
+      const api = instance as unknown as ApiInternals;
+
+      // <dc check-before-unsafe>
+      if (check) {
+        await unlessLimited(page.goto(options.startPath ?? "/"));
+        if (await unlessLimited(api.isLoggedOut(page))) return { result: "signed-out-before" };
+      }
+      // </dc check-before-unsafe>
+
+      started = !safe;
+      const outcome = await settle(() => unlessLimited((instance as any)[name](...args)));
+      // Also catches a method that swallowed the failed load.
+      await unlessLimited(Promise.resolve());
+      // <dc check-after-success>
+      let signedOut: boolean;
+      try {
+        signedOut = await unlessLimited(api.isLoggedOut(page));
+      } catch (error) {
+        throw outcome.ok ? error : outcome.error;
+      }
+      // </dc check-after-success>
+      if (signedOut) return { result: "signed-out-after", outcome };
+      await session.save(lease);
+      return { result: "signed-in", outcome };
+    } finally {
+      await page.close().catch(() => {});
+    }
+  }
+
+  async function sequence(): Promise<unknown> {
+    let checked = false;
+    let repeated = false;
+    for (;;) {
+      const lease = await session.acquire();
+      let done: Attempt;
+      try {
+        done = await attempt(lease, !safe && !lease.freshLogin && !checked);
+      } finally {
+        await lease.release();
+      }
+
+      if (done.result === "signed-in") {
+        if (done.outcome.ok) return done.outcome.value;
+        throw done.outcome.error;
+      }
+      if (done.result === "signed-out-before") {
+        checked = true;
+        await session.loginAfter(lease.generation);
+        continue;
+      }
+      if (!safe) {
+        session.markExpired(lease.generation);
+        throw new SessionExpiredError(true, done.outcome.ok ? undefined : { cause: done.outcome.error });
+      }
+      if (repeated) throw new SessionExpiredError(false);
+      repeated = true;
+      await session.loginAfter(lease.generation);
+    }
+  }
+
+  await session.ready();
+  try {
+    return await sequence();
+  } catch (error) {
+    if (started && error instanceof RateLimitedError && !error.mayHavePartlyCompleted) {
+      throw new RateLimitedError(error.retryAt, true);
+    }
+    throw error;
+  }
+}

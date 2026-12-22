@@ -1,2 +1,113 @@
 root: true
 ---
+"src/store/sealed-file.ts":
+  binding: |
+    The format version, site, account and kind of data are authenticated as additional data.
+
+    **Why:** a session file copied to another account, or renamed to another kind, must fail to open instead of signing
+    someone in as somebody else.
+
+    **Alternatives:** a key per account alone would not catch a file of another kind under the same account.
+
+    **Do not change if:** session files already exist. Any change to this array makes every saved session unreadable,
+    which costs one login per account.
+"src/cli/credentials.ts":
+  new-user-new-session: |
+    A changed username deletes the saved session before the new credentials are stored.
+
+    **Why:** the session belongs to whoever signed in. Keeping it would let calls continue as the old user. Deleting
+    first means a failure in between costs one login, not a wrong identity.
+
+    **Alternatives:** storing the username inside the session file and comparing on load. That reads the credentials on
+    every start.
+"src/create-api.ts":
+  no-then: |
+    `then` is never exposed on the wrapper, even if an implementation defines a method with that name.
+
+    **Why:** the wrapper is returned from an async function. If it had a `then`, `await createApi()` would treat it as a
+    promise and call it instead of resolving to the wrapper.
+
+    **Do not change if:** `createApi()` returns a promise.
+  omit-not-never: |
+    Members that don't return a promise are removed from the wrapper's type, not typed as `never`.
+
+    **Why:** `never` is assignable to every type, so a wrapper with a `never` member would still satisfy an interface
+    that needs the method. Removing the key makes both the call and the assignment fail to compile.
+"src/site-state.ts":
+  drop-other-sites: |
+    Only cookies the target host or a `sessionHosts` entry would be sent, and storage of those hosts, are kept.
+
+    **Why:** Playwright's saved state covers every site in the browser. A login through another service would otherwise
+    store the user's whole session with that service.
+
+    **Do not change if:** you can't explain what else would end up in the file. A new host belongs in `sessionHosts`.
+"src/headless-login.ts":
+  after-submit: |
+    Once the submit button has really been clicked, every failure counts as rejected credentials.
+
+    **Why:** the password may have reached the site. Treating the failure as a plain error would allow another attempt,
+    and repeated attempts can lock an account.
+
+    **Thought process:** the trial click only checks that the button can be clicked, so a changed form still counts as
+    an error without risking the account.
+"src/login.ts":
+  separate-login-context: |
+    Login runs in its own temporary context, created from the last known state and always closed.
+
+    **Why:** running calls keep their context while someone else signs in, and "remember this device" cookies still
+    reach the site. A half-finished login never becomes the working session.
+  redact-login-errors: |
+    Every login error is replaced by a new one with the credentials removed from its message, without a `cause`.
+
+    **Why:** Playwright puts filled values into error messages. The original error would carry the password into logs.
+
+    **Do not change if:** tempted to attach the original for debugging.
+  no-state-path: |
+    The saved state is taken as an object. Playwright's `path` option is never used.
+
+    **Why:** `path` writes the session to disk unencrypted.
+"src/call.ts":
+  check-before-unsafe: |
+    A method that isn't replay-safe first opens `startPath`, and logs in again if that shows signed out.
+
+    **Why:** the method can't be run a second time, so an overnight expiry must be found before it starts.
+
+    **Alternatives:** running the method and repeating it could submit an update twice. It is skipped after a fresh
+    login, which has just verified the session.
+  check-after-success: |
+    `isLoggedOut()` is checked after the method, whether it succeeded or failed.
+
+    **Why:** a login page can look like an empty but successful result, such as an empty invoice list.
+
+    **Do not change if:** tempted to check only on errors.
+"src/session.ts":
+  generations: |
+    Each login makes a new numbered context, and a call reports expiry for the number it used.
+
+    **Why:** many parallel calls find the same session expired. If a newer generation already exists, someone has logged
+    in, and logging in again would add load and risk. Only the newest generation is saved, so an old context can't
+    overwrite a new session.
+  save-never-fails-a-call: |
+    Saving after a call is queued, skips old generations, and only warns when it fails.
+
+    **Why:** an error after a successful update would invite the caller to send it again. The warning carries only the
+    error code, so no path or content leaks.
+"src/pacing/page-guard.ts":
+  pace-with-cdp-fetch: |
+    Page loads are held back with Chromium's `Fetch` domain over a CDP session, limited to documents.
+
+    **Why:** Playwright's `route()` turns the browser's cache off, which would add load on the site instead of reducing
+    it.
+
+    **Do not change if:** tempted to use `page.route()`. A load that can't be paused, such as a popup's first, is only
+    recorded so that the next one is spaced after it.
+  navigation-timeout: |
+    The default navigation timeout is 60 seconds instead of Playwright's 30.
+
+    **Why:** time spent waiting for a turn counts toward the limit. A very long queue of parallel calls can still time
+    out.
+  popup-limit: |
+    A limited popup load is matched to its page by URL, because it arrives before the page exists.
+
+    **Why:** Playwright reports a popup's first response with no frame and before the `page` event, so a per-page
+    listener never sees it, and the call that opened the popup would succeed.

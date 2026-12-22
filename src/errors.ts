@@ -1,0 +1,46 @@
+export class LempuyangError extends Error {
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = new.target.name;
+  }
+}
+
+export class CredentialsMissingError extends LempuyangError {
+  constructor(site: string, account: string) {
+    super(`No credentials for site "${site}", account "${account}". Run: lempuyang credentials set ${site} --account ${account}`);
+  }
+}
+
+export class LoginFailedError extends LempuyangError {
+  readonly reason: "rejected" | "error";
+
+  constructor(reason: "rejected" | "error", message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
+export class SessionExpiredError extends LempuyangError {
+  readonly mayHavePartlyCompleted: boolean;
+
+  constructor(partly: boolean, options?: ErrorOptions) {
+    super(
+      partly
+        ? "The session ended during a call that isn't safe to repeat. It may have partly completed."
+        : "The session ended again right after logging in.",
+      options,
+    );
+    this.mayHavePartlyCompleted = partly;
+  }
+}
+
+export class RateLimitedError extends LempuyangError {
+  readonly retryAt: Date;
+  readonly mayHavePartlyCompleted: boolean;
+
+  constructor(retryAt: Date, partly: boolean) {
+    super(`The site asked for fewer requests. Try again after ${retryAt.toISOString()}.`);
+    this.retryAt = retryAt;
+    this.mayHavePartlyCompleted = partly;
+  }
+}
