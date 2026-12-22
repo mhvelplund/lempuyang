@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { startDemoSite, type DemoSite, type DemoStats } from "../examples/demo-site/server.js";
+import { DEMO_SEED, startDemoSite, type DemoMode, type DemoSite, type DemoStats } from "../examples/demo-site/server.js";
+import { codeAt, parseSeed } from "../src/totp.js";
 
 let site: DemoSite;
 beforeEach(async () => {
@@ -117,8 +118,152 @@ describe("demo site", () => {
     const cookie = await signIn();
     await post("/invoices/INV-002", { amount: "5" }, cookie);
     await post("/__test/reset");
-    expect(await stats()).toEqual({ logins: 0, failedLogins: 0, updates: 0, assetLoads: 0, pageLoads: [] });
+    expect(await stats()).toEqual({ logins: 0, failedLogins: 0, updates: 0, approvalRequests: 0, assetLoads: 0, pageLoads: [] });
     expect((await get("/invoices", cookie)).headers.get("location")).toBe("/login");
     expect(await (await get("/invoices/INV-002", await signIn())).text()).not.toContain('value="5"');
+  });
+});
+
+describe("demo site modes", () => {
+  const credentials = { username: "demo", password: "correct-horse" };
+  const sent: string[] = [];
+
+  async function mode(name: DemoMode, seed?: string) {
+    await site.close();
+    sent.length = 0;
+    site = await startDemoSite({ mode: name, onCode: (code) => sent.push(code), ...(seed && { seed }) });
+  }
+  const cookieOf = (response: Response) => response.headers.get("set-cookie")!.split(";")[0]!;
+  async function password(): Promise<{ cookie: string; next: string }> {
+    const response = await post("/login", credentials);
+    return { cookie: cookieOf(response), next: response.headers.get("location")! };
+  }
+  const currentCode = () => codeAt(parseSeed(DEMO_SEED), Math.floor(Date.now() / 30_000));
+  async function answer(choice: "approve" | "decline") {
+    const id = /name="id" value="([^"]+)"/.exec(await (await get("/__phone")).text())![1]!;
+    await post("/__phone", { id, answer: choice });
+  }
+  const statusOf = async (cookie: string) =>
+    ((await (await get("/login/approve/status", cookie)).json()) as { status: string }).status;
+
+  test.each(["totp", "sent-code", "approval", "challenge"] as const)(
+    "in %s mode the password alone signs nobody in",
+    async (name) => {
+      await mode(name);
+      const { cookie, next } = await password();
+      expect(cookie.startsWith("pending=")).toBe(true);
+      expect(next.startsWith("/login/")).toBe(true);
+      expect((await get("/invoices", cookie)).headers.get("location")).toBe("/login");
+      expect((await get(next, cookie)).status).toBe(200);
+      expect((await get(next)).headers.get("location")).toBe("/login");
+      expect((await stats()).logins).toBe(0);
+    },
+  );
+
+  async function expectSignedIn(response: Response) {
+    expect(response.headers.get("location")).toBe("/invoices");
+    expect((await get("/invoices", cookieOf(response))).status).toBe(200);
+    expect((await stats()).logins).toBe(1);
+  }
+
+  test("an authenticator code signs in once", async () => {
+    await mode("totp");
+    const first = await password();
+    expect(first.next).toBe("/login/totp");
+    expect(await (await get(first.next, first.cookie)).text()).toContain("Authenticator code");
+    const code = currentCode();
+    await expectSignedIn(await post("/login/totp", { code }, first.cookie));
+    const second = await password();
+    const reused = await post("/login/totp", { code }, second.cookie);
+    expect(await reused.text()).toContain('role="alert"');
+    expect(await stats()).toMatchObject({ logins: 1, failedLogins: 1 });
+  });
+
+  test("takes its seed from a link", async () => {
+    const seed = `otpauth://totp/Demo:demo?secret=${DEMO_SEED}&digits=8&period=5`;
+    await mode("totp", seed);
+    const { cookie } = await password();
+    const code = codeAt(parseSeed(seed), Math.floor(Date.now() / 5000));
+    await expectSignedIn(await post("/login/totp", { code }, cookie));
+  });
+
+  test("a sent code is checked and works once", async () => {
+    await mode("sent-code");
+    const { cookie, next } = await password();
+    expect(next).toBe("/login/code");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/^\d{6}$/);
+    const wrong = sent[0] === "000000" ? "111111" : "000000";
+    expect(await (await post(next, { code: wrong }, cookie)).text()).toContain('role="alert"');
+    expect((await stats()).failedLogins).toBe(1);
+    await expectSignedIn(await post(next, { code: sent[0]! }, cookie));
+    expect((await post(next, { code: sent[0]! }, cookie)).headers.get("location")).toBe("/login");
+  });
+
+  test("an approved request signs in, and is counted once", async () => {
+    await mode("approval");
+    const { cookie, next } = await password();
+    expect(next).toBe("/login/approve");
+    expect(await (await get(next, cookie)).text()).toContain("Approve this sign-in on your phone");
+    await get(next, cookie);
+    expect(await statusOf(cookie)).toBe("waiting");
+    await answer("approve");
+    expect(await statusOf(cookie)).toBe("approved");
+    await expectSignedIn(await get("/login/approve/done", cookie));
+    expect((await stats()).approvalRequests).toBe(1);
+  });
+
+  test("a declined request shows the login form with an alert", async () => {
+    await mode("approval");
+    const { cookie } = await password();
+    await answer("decline");
+    expect(await statusOf(cookie)).toBe("declined");
+    expect(await (await get("/login?declined", cookie)).text()).toContain('role="alert"');
+    expect((await get("/login/approve/done", cookie)).headers.get("location")).toBe("/login");
+    expect((await stats()).logins).toBe(0);
+  });
+
+  test("the phone and the status address are no page loads and are never limited", async () => {
+    await mode("approval");
+    const { cookie } = await password();
+    await post("/__test/limit-requests");
+    expect((await get("/__phone")).status).toBe(200);
+    expect(await statusOf(cookie)).toBe("waiting");
+    await answer("approve");
+    expect((await stats()).pageLoads.map((load) => load.path)).toEqual(["/login"]);
+    expect((await get("/login")).status).toBe(429);
+  });
+
+  test("a challenge is passed by pressing the button", async () => {
+    await mode("challenge");
+    const { cookie, next } = await password();
+    expect(await (await get(next, cookie)).text()).toContain("I am a person");
+    await expectSignedIn(await post(next, {}, cookie));
+  });
+
+  test("another service signs in through a single-use ticket", async () => {
+    await mode("popup");
+    expect(await (await get("/login")).text()).toContain("Company login");
+    expect(await (await get("/sso")).text()).toContain("Password");
+    const response = await post("/sso", credentials);
+    expect(response.headers.get("set-cookie")).toContain("idp=1");
+    const html = await response.text();
+    expect(html).toContain("localStorage.idp");
+    const ticket = /\/login\/sso\?ticket=[\w-]+/.exec(html)![0];
+    const landed = await get(ticket);
+    expect((await get("/invoices", cookieOf(landed))).status).toBe(200);
+    expect((await get(ticket)).headers.get("location")).toBe("/login");
+    expect((await stats()).logins).toBe(1);
+  });
+
+  test("without that mode there is no other service", async () => {
+    expect(await (await get("/login")).text()).not.toContain("Company login");
+    expect((await get("/sso")).headers.get("location")).toBe("/login");
+  });
+
+  test("reset keeps the mode", async () => {
+    await mode("totp");
+    await post("/__test/reset");
+    expect((await password()).next).toBe("/login/totp");
   });
 });

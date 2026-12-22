@@ -11,7 +11,7 @@ themselves, headlessly.
 - **No evasion.** It doesn't solve CAPTCHAs or disguise the browser. A site that refuses automated browsers isn't
   supported.
 - **Check each site's terms.** Paying for access doesn't always include automated use. That decision is yours.
-- **Windows 11 only** so far. Username and password logins only: two-factor login comes later.
+- **Windows 11 only** so far. Passkeys aren't supported.
 
 See the [design](docs/design.md) and the [milestones](docs/milestones/README.md).
 
@@ -55,6 +55,18 @@ Expected output:
 ```
 
 Remove the demo's credentials and saved session with `node dist/cli/main.js credentials delete demo`.
+
+### Two-factor demos
+
+Run `mise run build` first. Restart the demo site with one of the flags below, and run `mise run demo-login` in another
+terminal.
+
+| Start the site with | What happens |
+|---|---|
+| `mise run demo-site -- --totp` | Store the printed seed with `credentials set demo`. The invoices are listed and nothing is typed. |
+| `mise run demo-site -- --approval` | Open `http://127.0.0.1:4717/__phone`, which plays the phone, and press **Approve**. |
+| `mise run demo-site -- --sent-code` | The site prints a code, in place of an SMS. Type it when `demo-login` asks. |
+| `mise run demo-site -- --challenge` | `demo-login` stops with `HumanActionRequiredError`. Run `mise run demo-login -- --headed`, press the button in the window, and the next run is headless again. |
 
 ## Writing an API
 
@@ -118,6 +130,32 @@ decorators directly, so compile with `tsc`.
 - An update method must wait for the site's answer before it returns, or a login page that arrives later goes unnoticed.
 - Extra pages you open through `this.context` are yours to close and check.
 
+## Two-factor login
+
+`headlessLogin()` also handles what a site may ask after the password. Name the ones your site shows:
+
+```ts
+await this.headlessLogin(page, credentials, {
+  // url, username, password, submit and rejected as above
+  totp: { code: page.getByLabel("Authenticator code"), submit: page.getByRole("button", { name: "Verify" }) },
+  sentCode: { code: page.getByLabel("Message code"), submit: page.getByRole("button", { name: "Verify" }) },
+  approval: page.getByText("Approve this sign-in on your phone"),
+  challenge: page.getByRole("button", { name: "I am a person" }),
+});
+```
+
+- **Authenticator codes** are made from a stored TOTP seed. `credentials set` asks for it, as a Base32 seed or an
+  `otpauth://` link; press Enter to skip. When the username is unchanged, Enter keeps the stored seed and `-` removes it.
+  `login()` gets `credentials.totp()`, never the seed. **A seed stored beside the password weakens two-factor login:**
+  anyone who gets the keyring gets both factors.
+- **Phone approvals and codes by message** need a way to reach you. Pass `prompts` to `createApi()`, such as
+  `prompts: terminalPrompts()`. A login shows at most one approval.
+- **Challenges** need a person at a browser. For development, `await invoices.authenticate({ headed: true })` opens a
+  visible window, and works without stored credentials. An ordinary call never opens one.
+
+A login that needs steps of its own can use `this.human.waitForApproval()` and `this.human.askForCode()`, inside
+`login()` only.
+
 ## Pacing
 
 Page loads start at least a second apart (`minPageIntervalMs`), across parallel calls and including login. If the site
@@ -152,6 +190,7 @@ All extend `LempuyangError`.
 | `CredentialsMissingError` | No stored credentials | Run the command in the message |
 | `LoginFailedError`, `reason: "rejected"` | Still signed out after submitting | Fix the credentials, then call `authenticate()` |
 | `LoginFailedError`, `reason: "error"` | `login()` failed otherwise, such as a changed form | The next call tries again |
+| `HumanActionRequiredError` | A person is needed and didn't, or couldn't, answer. `need` says for what | Call `authenticate()` when you're ready |
 | `SessionExpiredError` | Signed out during a call that can't be repeated | Check `mayHavePartlyCompleted` before retrying |
 | `RateLimitedError` | The site asked for fewer requests | Wait until `retryAt` |
 

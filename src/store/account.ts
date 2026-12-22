@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { CredentialsMissingError, LempuyangError } from "../errors.js";
+import { isSeed, type TotpSeed } from "../totp.js";
 import type { Platform, SecretStore } from "../platform/index.js";
 import type { StorageState } from "../site-state.js";
 import { open, seal, writeAtomic, type Binding } from "./sealed-file.js";
@@ -9,6 +10,7 @@ import { open, seal, writeAtomic, type Binding } from "./sealed-file.js";
 export interface StoredCredentials {
   username: string;
   password: string;
+  totp?: TotpSeed;
 }
 
 // <dc fold-case/>
@@ -16,6 +18,10 @@ const fold = (name: string) => name.toLowerCase();
 
 const entryName = (kind: "credentials" | "key", site: string, account: string) =>
   `${kind}:${encodeURIComponent(fold(site))}:${encodeURIComponent(fold(account))}`;
+
+/** The text of the keyring entry. */
+export const serialize = ({ username, password, totp }: StoredCredentials) =>
+  JSON.stringify({ username, password, totp });
 
 export class AccountStore {
   readonly folder: string;
@@ -39,16 +45,18 @@ export class AccountStore {
     const stored = await this.secrets.get(entryName("credentials", this.site, this.account));
     if (stored === null) throw new CredentialsMissingError(this.site, this.account);
     try {
-      const { username, password } = JSON.parse(stored) as Partial<StoredCredentials>;
-      if (typeof username === "string" && typeof password === "string") return { username, password };
+      const { username, password, totp } = JSON.parse(stored) as Partial<StoredCredentials>;
+      if (typeof username === "string" && typeof password === "string" && (totp === undefined || isSeed(totp))) {
+        return { username, password, ...(totp && { totp }) };
+      }
     } catch {
       // The parser's message would quote the stored text.
     }
     throw new LempuyangError(`The stored credentials for site "${this.site}" can't be read. Set them again.`);
   }
 
-  async setCredentials({ username, password }: StoredCredentials): Promise<void> {
-    await this.secrets.set(entryName("credentials", this.site, this.account), JSON.stringify({ username, password }));
+  async setCredentials(credentials: StoredCredentials): Promise<void> {
+    await this.secrets.set(entryName("credentials", this.site, this.account), serialize(credentials));
   }
 
   async getOrCreateKey(): Promise<Buffer> {

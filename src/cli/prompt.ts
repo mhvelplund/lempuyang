@@ -9,14 +9,18 @@ export interface Terminal {
   printError(line: string): void;
 }
 
-function question(label: string, hidden: boolean): Promise<string> {
+export function question(
+  label: string,
+  hidden: boolean,
+  { output: target = process.stdout, signal }: { output?: NodeJS.WriteStream; signal?: AbortSignal } = {},
+): Promise<string> {
   if (!process.stdin.isTTY) {
-    return Promise.reject(new LempuyangError("A terminal is needed to type credentials. Run this in an interactive shell."));
+    return Promise.reject(new LempuyangError("A terminal is needed to type this. Run this in an interactive shell."));
   }
   let muted = false;
   const output = new Writable({
     write(chunk, encoding, done) {
-      if (!muted) process.stdout.write(chunk, encoding);
+      if (!muted) target.write(chunk, encoding);
       done();
     },
   });
@@ -25,14 +29,24 @@ function question(label: string, hidden: boolean): Promise<string> {
     readline.on("SIGINT", () => {
       readline.close();
     });
-    // Ctrl+C, or the end of input. Does nothing after an answer.
-    readline.on("close", () => reject(new LempuyangError("Cancelled.")));
+    let answered = false;
+    const abort = () => readline.close();
+    signal?.addEventListener("abort", abort, { once: true });
+    // Ctrl+C, the end of input, or an abort. Does nothing after an answer.
+    readline.on("close", () => {
+      signal?.removeEventListener("abort", abort);
+      // Whatever is printed next starts on its own line.
+      if (!answered && signal) target.write("\n");
+      reject(new LempuyangError("Cancelled."));
+    });
     readline.question(`${label}: `, (answer) => {
-      if (hidden) process.stdout.write("\n");
+      answered = true;
+      if (hidden) target.write("\n");
       resolve(answer);
       readline.close();
     });
     muted = hidden;
+    if (signal?.aborted) abort();
   });
 }
 

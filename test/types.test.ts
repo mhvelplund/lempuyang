@@ -33,8 +33,7 @@ export function rejectedByTheCompiler(): void {
   const needs: NeedsPlain = api;
   // @ts-expect-error login is not part of the wrapper
   api.login;
-  // @ts-expect-error authenticate takes no options yet
-  void api.authenticate({ headed: true });
+  void api.authenticate({ headed: true, timeoutMs: 1000 });
   void needs;
 }
 

@@ -2,6 +2,7 @@ import type { BrowserContextOptions, LaunchOptions } from "playwright";
 import { ApiBase } from "./api-base.js";
 import { runCall } from "./call.js";
 import { LempuyangError } from "./errors.js";
+import type { HumanPrompts } from "./human.js";
 import { defaultPlatform, type Platform } from "./platform/index.js";
 import { SessionManager } from "./session.js";
 import { AccountStore } from "./store/account.js";
@@ -18,14 +19,23 @@ export interface CreateApiOptions {
   sessionHosts?: string[];
   /** Time between page loads. Default 1000. */
   minPageIntervalMs?: number;
+  /** How to reach the user. Default none. */
+  prompts?: HumanPrompts;
   /** Passed to Playwright. */
   launch?: LaunchOptions;
   context?: Omit<BrowserContextOptions, "storageState" | "baseURL">;
 }
 
 export interface ApiSession extends AsyncDisposable {
-  authenticate(): Promise<void>;
+  authenticate(options?: AuthenticateOptions): Promise<void>;
   close(): Promise<void>;
+}
+
+export interface AuthenticateOptions {
+  /** Log in in a visible window. A fallback for development. */
+  headed?: boolean;
+  /** Time allowed for the user. */
+  timeoutMs?: number;
 }
 
 // <dc omit-not-never/>
@@ -33,7 +43,7 @@ export type ApiMethods<T> = { [K in keyof T as T[K] extends (...args: any[]) => 
 
 export interface CallRunner {
   run(name: string, args: unknown[]): Promise<unknown>;
-  authenticate(): Promise<void>;
+  authenticate(options?: AuthenticateOptions): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -82,7 +92,7 @@ export function wrap<T extends ApiBase>(implementation: new () => T, runner: Cal
   const members = new Map<string | symbol, Function>(
     names.map((name) => [name, (...args: unknown[]) => runner.run(name, args)]),
   );
-  members.set("authenticate", () => runner.authenticate());
+  members.set("authenticate", (options?: AuthenticateOptions) => runner.authenticate(options));
   members.set("close", () => runner.close());
   members.set(Symbol.asyncDispose, () => runner.close());
   const target = Object.freeze(Object.create(null) as object);
@@ -118,7 +128,7 @@ export async function createApiWith<T extends ApiBase>(
   const session = new SessionManager(implementation, options, account);
   return wrap(implementation, {
     run: (name, args) => session.run(() => runCall(session, implementation, options, name, args)),
-    authenticate: () => session.run(() => session.authenticate()),
+    authenticate: (authentication) => session.run(() => session.authenticate(authentication)),
     close: () => session.close(),
   });
 }

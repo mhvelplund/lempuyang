@@ -7,6 +7,9 @@ phone, or type the code you were sent. That works in a terminal, a desktop tool 
 
 ## Demo
 
+First run `mise run build`. Each time `credentials set demo` asks, the username is `demo` and the password
+`correct-horse`.
+
 **Automatic codes.** Start the demo site with two-factor login. It prints a TOTP seed:
 
 ```text

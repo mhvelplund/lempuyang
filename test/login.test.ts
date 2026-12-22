@@ -5,6 +5,7 @@ import { InvoiceApiImpl } from "../examples/demo-site/invoice-api.js";
 import { startDemoSite, type DemoSite, type DemoStats } from "../examples/demo-site/server.js";
 import type { ApiBase, Credentials, LoginForm } from "../src/api-base.js";
 import { LoginFailedError } from "../src/errors.js";
+import { LoginHuman } from "../src/human.js";
 import { headlessLogin } from "../src/headless-login.js";
 import { performLogin, type LoginInput } from "../src/login.js";
 
@@ -33,6 +34,7 @@ function input(implementation: new () => ApiBase = InvoiceApiImpl, overrides: Pa
     options: { site: "demo", baseURL: site.url, startPath: "/invoices" },
     credentials: good,
     previous: null,
+    accountId: "login-test",
     openPage: async (context) => ({ page: await context.newPage(), limited: new Promise<never>(() => {}) }),
     waitForTurn: async () => {},
     ...overrides,
@@ -153,11 +155,74 @@ describe("headlessLogin", () => {
       <script>n.onclick = () => { second.hidden = false; };
       s.onclick = () => { if (u.value === "demo" && p.value === "correct-horse") document.title = "in"; };</script>`;
     const page = await browser.newPage();
+    const isLoggedOut = async () => (await page.title()) !== "in";
     await headlessLogin(
       page,
       good,
       { ...formFor(page), url: `data:text/html,${encodeURIComponent(html)}`, next: page.getByRole("button", { name: "Next" }), timeoutMs: 2000 },
-      async () => (await page.title()) !== "in",
+      new LoginHuman({ site: "demo", account: "default", isLoggedOut }),
+      isLoggedOut,
+    );
+    expect(await page.title()).toBe("in");
+    await page.close();
+  });
+});
+
+describe("headlessLogin with two steps", () => {
+  test("waits for an approval, then fills in a code", async () => {
+    const html = `<label>Username <input id=u></label><label>Password <input id=p type=password></label>
+      <button id=s>Sign in</button><p id=wait hidden>Approve on your phone</p>
+      <div id=second hidden><label>Code <input id=c></label><button id=v>Verify</button></div>
+      <script>s.onclick = () => { wait.hidden = false;
+        setTimeout(() => { wait.hidden = true; second.hidden = false; }, 1500); };
+      v.onclick = () => { if (c.value === "123456") document.title = "in"; };</script>`;
+    const page = await browser.newPage();
+    const isLoggedOut = async () => (await page.title()) !== "in";
+    let shown = 0;
+    const human = new LoginHuman({
+      site: "demo",
+      account: "default",
+      prompts: { showApproval: async () => void shown++ },
+      isLoggedOut,
+    });
+    await headlessLogin(
+      page,
+      { ...good, totp: async () => "123456" },
+      {
+        ...formFor(page),
+        url: `data:text/html,${encodeURIComponent(html)}`,
+        approval: page.getByText("Approve on your phone"),
+        totp: { code: page.getByLabel("Code"), submit: page.getByRole("button", { name: "Verify" }) },
+        timeoutMs: 2000,
+      },
+      human,
+      isLoggedOut,
+    );
+    expect(shown).toBe(1);
+    expect(await page.title()).toBe("in");
+    await page.close();
+  });
+});
+
+describe("headlessLogin with a code that sends itself", () => {
+  test("isn't rejected when the button is gone before it can be pressed", async () => {
+    const html = `<label>Username <input id=u></label><label>Password <input id=p type=password></label>
+      <button id=s>Sign in</button><div id=second hidden><label>Code <input id=c></label><button id=v>Verify</button></div>
+      <script>s.onclick = () => { second.hidden = false; };
+      c.oninput = () => { if (c.value === "123456") { second.remove(); document.title = "in"; } };</script>`;
+    const page = await browser.newPage();
+    const isLoggedOut = async () => (await page.title()) !== "in";
+    await headlessLogin(
+      page,
+      { ...good, totp: async () => "123456" },
+      {
+        ...formFor(page),
+        url: `data:text/html,${encodeURIComponent(html)}`,
+        totp: { code: page.getByLabel("Code"), submit: page.getByRole("button", { name: "Verify" }) },
+        timeoutMs: 3000,
+      },
+      new LoginHuman({ site: "demo", account: "default", isLoggedOut }),
+      isLoggedOut,
     );
     expect(await page.title()).toBe("in");
     await page.close();

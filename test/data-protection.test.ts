@@ -2,6 +2,7 @@ import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { InvoiceApiImpl } from "../examples/demo-site/invoice-api.js";
+import { DEMO_SEED } from "../examples/demo-site/server.js";
 import { AccountStore } from "../src/store/account.js";
 import { demoCredentials, demoSetup } from "./helpers.js";
 
@@ -36,6 +37,19 @@ describe("data protection", () => {
     for (const secret of [demoCredentials.username, demoCredentials.password, cookie]) {
       const plain = Buffer.from(secret);
       for (const form of [plain, Buffer.from(secret, "utf16le"), Buffer.from(plain.toString("base64"))]) {
+        expect(content.includes(form)).toBe(false);
+      }
+    }
+  });
+
+  test("no file holds the seed", async () => {
+    const { platform, api } = await demoSetup({ mode: "totp", storeSeed: true });
+    await (await api(InvoiceApiImpl)).getInvoices();
+    const found = await files(platform.dataRoot);
+    expect(found.length).toBeGreaterThan(0);
+    for (const file of found) {
+      const content = await readFile(file);
+      for (const form of [Buffer.from(DEMO_SEED), Buffer.from(DEMO_SEED, "utf16le")]) {
         expect(content.includes(form)).toBe(false);
       }
     }

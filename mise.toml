@@ -40,3 +40,6 @@ run = "node build/examples/demo-site/main.js"
 
 [tasks.demo]
 run = "node build/examples/demo-site/demo.js"
+
+[tasks.demo-login]
+run = "node build/examples/demo-site/demo-login.js"

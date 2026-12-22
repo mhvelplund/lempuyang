@@ -1,3 +1,4 @@
+# You need https://github.com/mhvelplund/directors-comment to parse this file.
 root: true
 ---
 "src/store/sealed-file.ts":
@@ -57,13 +58,21 @@ root: true
     **Do not change if:** you can't explain what else would end up in the file. A new host belongs in `sessionHosts`.
 "src/headless-login.ts":
   after-submit: |
-    Once the submit button has really been clicked, every failure counts as rejected credentials.
+    Once the submit button has really been clicked, every failure counts as rejected credentials, except a rate limit
+    and a person being needed.
 
     **Why:** the password may have reached the site. Treating the failure as a plain error would allow another attempt,
     and repeated attempts can lock an account.
 
     **Thought process:** the trial click only checks that the button can be clicked, so a changed form still counts as
     an error without risking the account.
+  handle-each-step-once: |
+    Each kind of second step is answered at most once in a login.
+
+    **Why:** a field that is still visible after its code was submitted is a slow or refused code. Sending another could
+    lock the account, and a second approval request would buzz the phone again.
+
+    **Do not change if:** tempted to retry with the next TOTP code.
 "src/login.ts":
   separate-login-context: |
     Login runs in its own temporary context, created from the last known state and always closed.
@@ -134,3 +143,41 @@ root: true
 
     **Why:** Playwright reports a popup's first response with no frame and before the `page` event, so a per-page
     listener never sees it, and the call that opened the popup would succeed.
+"src/totp.ts":
+  own-totp: |
+    TOTP codes are made here with `node:crypto`, not with a library.
+
+    **Why:** `otplib` 13.6.0 brings several packages and by default refuses seeds under 16 bytes, while many sites issue
+    10-byte seeds. The algorithm is short and RFC 6238 publishes test values.
+
+    **Revisit when:** another kind of one-time code is needed.
+  one-code-per-step: |
+    Each account gets each time step at most once, and the step is reserved before anything is awaited.
+
+    **Why:** many sites refuse a code that was already used. Two simultaneous logins would otherwise choose the same
+    step. A step with under three seconds left is skipped, so the code doesn't expire on the way.
+
+    **Do not change if:** tempted to add an `await` between choosing and storing the step. The map is per program, so it
+    is forgotten on restart until milestone 5.
+"src/human.ts":
+  one-approval-per-login: |
+    A login attempt shows at most one approval, even if the site or `login()` asks again.
+
+    **Why:** every approval request can buzz the user's phone. A missed one ends the login, and the session remembers it
+    until `authenticate()`, so nothing asks again on its own.
+
+    **Do not change if:** tempted to retry a declined or missed approval.
+  prompts-not-awaited: |
+    `showApproval()` is started but not waited for. Only its rejection counts.
+
+    **Why:** a desktop dialog may stay open until the user closes it, while the approval happens on the phone. Waiting
+    for the dialog would leave a signed-in page unnoticed. The request's `signal` tells the dialog to close.
+"src/visible-login.ts":
+  confirm-in-second-tab: |
+    A page that looks signed in is confirmed by opening `startPath` in a second tab.
+
+    **Why:** the person's page must not be navigated while they work, and a page halfway through a login can fool
+    `isLoggedOut()`. After a failed confirmation, the next one waits for the person's page to navigate, or 15 seconds,
+    so that the site isn't loaded every second.
+
+    **Alternatives:** checking `startPath` in the person's own page would throw away what they are doing.

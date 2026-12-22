@@ -10,7 +10,18 @@ export interface DemoOptions {
   print(line: string): void;
 }
 
-class SiteNotRunning extends Error {}
+export class SiteNotRunning extends Error {}
+
+/** Says in one line why a demo stopped. */
+export function reportFailure(error: unknown, print: (line: string) => void): void {
+  if (error instanceof SiteNotRunning) {
+    print("The demo site isn't running. Start it in another terminal with: mise run demo-site");
+  } else if (error instanceof CredentialsMissingError) {
+    print("No demo credentials. Run: node dist/cli/main.js credentials set demo (demo / correct-horse)");
+  } else {
+    print(error instanceof Error ? error.message : String(error));
+  }
+}
 
 export async function runDemo({ baseURL, platform, print }: DemoOptions): Promise<void> {
   const control = async (what: string, method = "POST") => {
@@ -65,13 +76,7 @@ export async function demoCommand(options: DemoOptions): Promise<number> {
     await runDemo(options);
     return 0;
   } catch (error) {
-    if (error instanceof SiteNotRunning) {
-      options.print("The demo site isn't running. Start it in another terminal with: mise run demo-site");
-    } else if (error instanceof CredentialsMissingError) {
-      options.print("No demo credentials. Run: node dist/cli/main.js credentials set demo (demo / correct-horse)");
-    } else {
-      options.print(error instanceof Error ? error.message : String(error));
-    }
+    reportFailure(error, options.print);
     return 1;
   }
 }

@@ -10,6 +10,13 @@ afterEach(async () => {
 });
 
 describe("Windows keyring", () => {
+  test("returns an entry with a 64-byte seed unchanged", async () => {
+    const totp = { secret: "A".repeat(103), digits: 8, period: 300, algorithm: "SHA512" };
+    const entry = JSON.stringify({ username: "someone@example.com", password: "p".repeat(64), totp });
+    await keyring.set(names[0]!, entry);
+    expect((await keyring.get(names[0]!)) === entry).toBe(true);
+  });
+
   test("set, get, list and delete", async () => {
     expect(await keyring.get(names[0]!)).toBeNull();
     await keyring.set(names[0]!, "first-secret");

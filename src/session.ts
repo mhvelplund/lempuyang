@@ -1,12 +1,13 @@
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import type { ApiBase } from "./api-base.js";
-import type { CreateApiOptions } from "./create-api.js";
-import { LempuyangError, LoginFailedError } from "./errors.js";
-import { performLogin, type OpenedPage } from "./login.js";
+import type { AuthenticateOptions, CreateApiOptions } from "./create-api.js";
+import { CredentialsMissingError, HumanActionRequiredError, LempuyangError, LoginFailedError } from "./errors.js";
+import { performLogin, type LoginInput, type OpenedPage } from "./login.js";
 import { guardContext, guardPage } from "./pacing/page-guard.js";
 import { Pacer } from "./pacing/pacer.js";
 import { keepSiteState, type StorageState } from "./site-state.js";
-import type { AccountStore } from "./store/account.js";
+import type { AccountStore, StoredCredentials } from "./store/account.js";
+import { performVisibleLogin } from "./visible-login.js";
 
 export interface Lease {
   context: BrowserContext;
@@ -29,7 +30,8 @@ interface Working {
 export class SessionManager {
   private current: Working | null = null;
   private pending: Promise<boolean> | null = null;
-  private rejected: LoginFailedError | null = null;
+  /** Why no login may be tried until authenticate(). */
+  private blocked: LoginFailedError | HumanActionRequiredError | null = null;
   private browser: Browser | undefined;
   private key: Buffer | undefined;
   private saving: Promise<void> = Promise.resolve();
@@ -115,12 +117,12 @@ export class SessionManager {
     if (this.key && (await this.account.hasKey(this.key))) await this.account.saveSession(this.key, state);
   }
 
-  async authenticate(): Promise<void> {
+  async authenticate({ headed, timeoutMs }: AuthenticateOptions = {}): Promise<void> {
     while (this.pending) await this.pending.catch(() => {});
-    this.rejected = null;
+    this.blocked = null;
     await this.share(async () => {
       await this.prepare();
-      return this.login();
+      return this.login({ headed, timeoutMs });
     });
   }
 
@@ -159,7 +161,7 @@ export class SessionManager {
   private async ensure(): Promise<boolean> {
     if (this.usable()) return false;
     if (this.pending) return this.pending;
-    if (this.rejected) throw new LoginFailedError("rejected", this.rejected.message);
+    if (this.blocked) throw again(this.blocked);
     return this.share(() => this.start());
   }
 
@@ -200,29 +202,52 @@ export class SessionManager {
     return this.login();
   }
 
-  private async login(): Promise<boolean> {
+  private async login({ headed, timeoutMs }: AuthenticateOptions = {}): Promise<boolean> {
     const browser = this.browser!;
-    const credentials = await this.account.getCredentials();
+    const credentials = await this.account.getCredentials().catch((error: unknown) => {
+      // The person can type them into the window.
+      if (headed && error instanceof CredentialsMissingError) return null;
+      throw error;
+    });
     const current = this.current;
     const previous = current ? (current.stale ? null : current.state) : await this.account.loadSession();
     let state: StorageState;
     try {
-      state = await performLogin({
+      const input = {
         browser,
         implementation: this.implementation,
         options: this.options,
-        credentials,
+        accountId: this.account.folder,
+        prompts: this.options.prompts,
+        humanTimeoutMs: timeoutMs,
         previous,
-        openPage: (context) => this.openPage(context),
+        openPage: (context: BrowserContext) => this.openPage(context),
         waitForTurn: () => this.waitForTurn(),
-      });
+      };
+      state = headed
+        ? await this.visibly({ ...input, credentials }, timeoutMs)
+        : await performLogin({ ...input, credentials: credentials! });
     } catch (error) {
-      if (error instanceof LoginFailedError && error.reason === "rejected") this.rejected = error;
+      const rejected = error instanceof LoginFailedError && error.reason === "rejected";
+      if (rejected || error instanceof HumanActionRequiredError) this.blocked = error;
       throw error;
     }
     await this.replace(browser, state, (this.current?.generation ?? 0) + 1);
     await this.enqueueSave(() => this.persist(state));
     return true;
+  }
+
+  /** Logs in with a second, visible browser, which is closed afterwards. */
+  private async visibly(
+    input: Omit<LoginInput, "credentials"> & { credentials: StoredCredentials | null },
+    timeoutMs: number | undefined,
+  ): Promise<StorageState> {
+    const browser = await chromium.launch({ channel: "chromium", ...this.options.launch, headless: false });
+    try {
+      return await performVisibleLogin({ ...input, browser, ...(timeoutMs !== undefined && { timeoutMs }) });
+    } finally {
+      await browser.close().catch(() => {});
+    }
   }
 
   private async replace(browser: Browser, state: StorageState, generation: number): Promise<void> {
@@ -244,6 +269,12 @@ export class SessionManager {
     return keepSiteState(state, [new URL(this.options.baseURL).hostname, ...(this.options.sessionHosts ?? [])]);
   }
 }
+
+/** A new error of the same kind, for a call that is refused because of an earlier one. */
+const again = (error: LoginFailedError | HumanActionRequiredError) =>
+  error instanceof HumanActionRequiredError
+    ? new HumanActionRequiredError(error.need, error.message)
+    : new LoginFailedError("rejected", error.message);
 
 const closedError = () => new LempuyangError("This API has been closed.");
 

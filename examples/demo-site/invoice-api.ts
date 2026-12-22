@@ -20,6 +20,10 @@ export class InvoiceApiImpl extends ApiBase implements InvoiceApi {
       password: page.getByLabel("Password"),
       submit: page.getByRole("button", { name: "Sign in" }),
       rejected: page.getByRole("alert"),
+      totp: { code: page.getByLabel("Authenticator code"), submit: page.getByRole("button", { name: "Verify" }) },
+      sentCode: { code: page.getByLabel("Message code"), submit: page.getByRole("button", { name: "Verify" }) },
+      approval: page.getByText("Approve this sign-in on your phone"),
+      challenge: page.getByRole("button", { name: "I am a person" }),
     });
   }
 

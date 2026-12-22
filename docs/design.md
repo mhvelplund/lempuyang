@@ -3,7 +3,7 @@
 Lempuyang is a TypeScript framework for putting a typed API in front of a website that doesn't offer one. It is named
 after [Pura Lempuyang Luhur], the gateway to heaven.
 
-Status: milestone 1 (MVP) is built; later milestones are design only. The build order is in [milestones].
+Status: milestones 1 and 2 are built; later milestones are design only. The build order is in [milestones].
 
 Choices marked **(designer's call)** are the designer's own and were not requirements. They can be changed.
 
@@ -203,14 +203,14 @@ isn't confused with the `login(page, credentials)` method that authors write. `h
 interface Credentials {
   readonly username: string;
   readonly password: string;
-  /** Milestone 2. Returns a code that has not been used yet. Absent when no seed is stored. */
+  /** Returns a code that has not been used yet. Absent when no seed is stored. */
   readonly totp?: () => Promise<string>;
 }
 
 abstract class ApiBase {
   protected get page(): Page;
   protected get context(): BrowserContext;
-  protected get human(): Human;                           // Milestone 2
+  protected get human(): Human;                           // Only inside login()
   /** Wait for this site's next turn. Only needed before using context.request. */
   protected waitForTurn(): Promise<void>;
   protected abstract login(page: Page, credentials: Credentials): Promise<void>;
@@ -227,13 +227,13 @@ interface LoginForm {
   next?: Locator;
   /** Visible when the site has refused the credentials. Makes failure faster and clearer. */
   rejected?: Locator;
-  /** Milestone 2. */
+  /** Without submit, Enter is pressed. */
   totp?: { code: Locator; submit?: Locator };
-  /** Milestone 2. A field for a code sent by SMS or email. */
+  /** A field for a code sent by SMS or email. */
   sentCode?: { code: Locator; submit?: Locator };
-  /** Milestone 2. Visible while the site waits for approval on a phone. */
+  /** Visible while the site waits for approval on a phone. */
   approval?: Locator;
-  /** Milestone 2. Visible when the site shows something only a person at a browser can do. */
+  /** Visible when the site shows something only a person at a browser can do. */
   challenge?: Locator;
   /** How long to wait for a result after submitting. Default 15 seconds. */
   timeoutMs?: number;
@@ -246,7 +246,7 @@ interface CreateApiOptions {
   startPath?: string;           // Default "/". Must need a login.
   sessionHosts?: string[];      // Other hosts whose login data to keep. Default none.
   minPageIntervalMs?: number;   // Default 1000. Time between page loads.
-  prompts?: HumanPrompts;       // Milestone 2. How to reach the user. Default none.
+  prompts?: HumanPrompts;       // How to reach the user. Default none.
   launch?: LaunchOptions;       // Passed to Playwright
   context?: Omit<BrowserContextOptions, "storageState" | "baseURL">;
 }
@@ -257,22 +257,30 @@ interface ApiSession extends AsyncDisposable {
 }
 
 interface AuthenticateOptions {
-  headed?: boolean;             // Milestone 2. A fallback for development.
-  timeoutMs?: number;           // Milestone 2. Time allowed for the human. Default 5 minutes.
+  headed?: boolean;             // A fallback for development.
+  timeoutMs?: number;           // Time for the human. Default 5 minutes, and 2 for a headless approval.
 }
 
-/** Milestone 2. What login() uses. */
+/** What login() uses. */
 interface Human {
   /** Show a message, then wait until the page is signed in. */
   waitForApproval(message: string, options?: { timeoutMs?: number }): Promise<void>;
   askForCode(message: string): Promise<string>;
 }
 
-/** Milestone 2. What a program provides so that the user can be reached. */
+interface HumanRequest {
+  site: string;
+  account: string;
+  message: string;
+  expiresAt: Date;              // So that the time left can be shown
+  signal: AbortSignal;          // Aborted when no answer is wanted any longer
+}
+
+/** What a program provides so that the user can be reached. */
 interface HumanPrompts {
-  showApproval(request: { site: string; account: string; message: string }): Promise<void>;
+  showApproval(request: HumanRequest): Promise<void>;
   /** Left out by programs that must not handle codes, such as the MCP adapter. */
-  askForCode?(request: { site: string; account: string; message: string }): Promise<string | null>;
+  askForCode?(request: HumanRequest): Promise<string | null>;
 }
 
 function createApi<T extends ApiBase>(
@@ -457,6 +465,9 @@ username differs from the stored one, so that calls don't continue as the old us
 it, and a session is only saved while its key is still stored, so a program that is already running can't write the old
 session back. That program keeps the session in memory until it next logs in.
 
+`set` also asks for an optional TOTP seed, after the password. When the username is unchanged and a seed is stored, an
+empty answer keeps it and `-` removes it. A different username drops it, and `set` says when a seed was removed. The parsed seed is stored, not the link.
+
 Site and account names ignore case, as Credential Manager does.
 
 Credentials are passed as an argument to `login()`. The framework never puts them on `this`, in a log or in an error.
@@ -539,6 +550,11 @@ plaintext. Sessions are stored in files and not in the keyring because Credentia
 - **Traces are briefly readable on disk** while being recorded or viewed. See [milestone 6].
 - **Other programs running as the same Windows user can read the keyring,** and so the files. Encryption protects copied
   files, backups and other users. It doesn't protect against malware in the user's own account.
+- **A visible browser names itself differently.** It reports `Chrome` where the headless one reports
+  `HeadlessChrome`, so a site that ties sessions to the user agent will refuse a session from a visible login. The
+  framework doesn't change the user agent.
+- **A code the site refuses counts as rejected credentials.** The password has already been sent, so a mistyped SMS
+  code needs `authenticate()`.
 - **A TOTP seed stored beside the password weakens two-factor login.** Anyone who gets the keyring gets both factors. It
   is optional for that reason.
 
@@ -552,7 +568,7 @@ All extend `LempuyangError`.
 | `LoginFailedError`, `reason: "rejected"` | Still signed out after submitting                                                   | Doesn't try again until `authenticate()` is called or a new `createApi()` is made |
 | `LoginFailedError`, `reason: "error"`    | `login()` failed for another reason, such as a changed form                         | The next call may try again                                                       |
 | `RateLimitedError`                       | The site asked for fewer requests                                                   | Has `retryAt` and `mayHavePartlyCompleted`. Doesn't contact the site before then. |
-| `HumanActionRequiredError` (milestone 2) | A person is needed and couldn't be reached, declined, or didn't answer in time      | Doesn't try again until `authenticate()` is called                                |
+| `HumanActionRequiredError`               | A person is needed and couldn't be reached, declined, or didn't answer in time      | Doesn't try again until `authenticate()` is called                                |
 | `AccountInUseError` (milestone 5)        | Another process is using this account's browser session                             | Says to use the host process                                                      |
 | `SessionExpiredError`                    | Signed out during a call that can't be repeated, or signed out again after a repeat | Has `mayHavePartlyCompleted`                                                      |
 
@@ -577,7 +593,7 @@ or not the kind needed, the call ends with `HumanActionRequiredError`.
 doesn't ask again until `authenticate()` is called.
 
 **Challenges.** Until milestone 5, `authenticate({ headed: true })` opens a visible browser as a fallback for
-development. From milestone 5, the user gets a link to a protected page that shows the headless browser live and passes
+development. Codes are then typed into that window, so `prompts.askForCode` isn't used. From milestone 5, the user gets a link to a protected page that shows the headless browser live and passes
 on taps and typing. The session is created where it is used, so no cookies have to move.
 
 Lempuyang contains no CAPTCHA solving, fingerprint disguise or other means of avoiding detection.
@@ -611,7 +627,7 @@ what the demo site is for.
 `examples/demo-site/` is a small fake legacy invoice site that runs on localhost. It has a login form, server-side
 sessions in a cookie with no expiry date, an invoice table and an edit form. Test controls can expire sessions, count
 logins and updates, and end a session just after accepting an update. TOTP, codes by message, phone approval and a
-challenge page arrive in milestone 2.
+challenge page were added in milestone 2.
 
 It makes automatic login demonstrable and testable without anyone's real account.
 
@@ -636,6 +652,14 @@ Each was tried on Windows 11 with the versions pinned in `mise.toml` and `packag
   under `%TEMP%`, and removes both when the browser closes.
 - **Error text.** A `fill()` that fails on a field that exists, such as a disabled one, includes the value in its
   message. A missing field doesn't.
+
+## Checked in milestone 2
+
+| Risk | Found | Consequence |
+|---|---|---|
+| `otplib` 13 | Version 13.6.0 accepts a given time, but brings several `@otplib` packages and by default refuses seeds under 16 bytes. Many sites issue 10-byte seeds | TOTP is written with `node:crypto` |
+| Visible session used headlessly | The same build reports `Chrome/161` when visible and `HeadlessChrome/161` when headless | A known limit. The demo site accepts it |
+| Seed, username and password in one keyring entry | Not always: an entry holds 1,280 UTF-16 units | The parsed seed is stored, not the link, and `set` refuses what is too long |
 
 ## Project layout
 

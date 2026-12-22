@@ -58,6 +58,27 @@ describe("account store", () => {
     expect((error as Error).message.includes("hunter2")).toBe(false);
   });
 
+  test("keeps a TOTP seed, and loads credentials stored without one", async () => {
+    const platform = await testPlatform();
+    const store = new AccountStore(platform, "acme", "me");
+    const totp = { secret: "JBSWY3DPEHPK3PXP", digits: 6, period: 30, algorithm: "SHA1" as const };
+    await store.setCredentials({ ...credentials, totp });
+    expect((await store.getCredentials()).totp).toEqual(totp);
+    await platform.secrets.set("credentials:acme:me", JSON.stringify(credentials));
+    expect((await store.getCredentials()).username).toBe(credentials.username);
+  });
+
+  test.each([[null], ["JBSWY3DPEHPK3PXP"], [{ secret: "JBSWY3DPEHPK3PXP" }]])(
+    "a damaged seed (%j) makes the credentials unreadable",
+    async (totp) => {
+      const platform = await testPlatform();
+      await platform.secrets.set("credentials:acme:me", JSON.stringify({ ...credentials, totp }));
+      const error = await new AccountStore(platform, "acme", "me").getCredentials().catch((e: Error) => e);
+      expect((error as Error).message).toContain("can't be read");
+      expect((error as Error).message.includes("JBSWY3DP")).toBe(false);
+    },
+  );
+
   test("creates a 32-byte key once and replaces a broken one", async () => {
     const platform = await testPlatform();
     const store = new AccountStore(platform, "acme", "me");

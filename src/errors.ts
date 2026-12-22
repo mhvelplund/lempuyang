@@ -46,3 +46,18 @@ export class RateLimitedError extends LempuyangError {
     this.mayHavePartlyCompleted = partly;
   }
 }
+
+const NEEDS = {
+  approval: "The site wants this sign-in approved on a phone, and it wasn't.",
+  code: "The site wants a code, and none was given.",
+  challenge: "The site wants something only a person can do. Call authenticate({ headed: true }) to do it.",
+};
+
+export class HumanActionRequiredError extends LempuyangError {
+  readonly need: keyof typeof NEEDS;
+
+  constructor(need: keyof typeof NEEDS, message: string = NEEDS[need]) {
+    super(message);
+    this.need = need;
+  }
+}

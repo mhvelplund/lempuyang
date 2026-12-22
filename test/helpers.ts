@@ -2,11 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { onTestFinished } from "vitest";
-import { startDemoSite, type DemoStats } from "../examples/demo-site/server.js";
+import { DEMO_SEED, startDemoSite, type DemoMode, type DemoStats } from "../examples/demo-site/server.js";
 import type { ApiBase } from "../src/api-base.js";
 import { createApiWith, type CreateApiOptions } from "../src/create-api.js";
 import type { Platform, SecretStore } from "../src/platform/index.js";
 import { AccountStore } from "../src/store/account.js";
+import { parseSeed } from "../src/totp.js";
 
 export class MemorySecrets implements SecretStore {
   unavailable = false;
@@ -42,12 +43,16 @@ export async function testPlatform(): Promise<Platform & { secrets: MemorySecret
 export const demoCredentials = { username: "demo", password: "correct-horse" };
 
 /** A demo site and a platform that already holds its credentials. */
-export async function demoSetup() {
-  const site = await startDemoSite();
+export async function demoSetup(
+  options: { mode?: DemoMode; seed?: string; storeSeed?: boolean; onCode?(code: string): void } = {},
+) {
+  const { storeSeed, ...siteOptions } = options;
+  const site = await startDemoSite(siteOptions);
   onTestFinished(() => site.close());
   const platform = await testPlatform();
   const account = new AccountStore(platform, "demo", "default");
-  await account.setCredentials(demoCredentials);
+  const totp = storeSeed ? parseSeed(options.seed ?? DEMO_SEED) : undefined;
+  await account.setCredentials({ ...demoCredentials, ...(totp && { totp }) });
   const stats = async () => (await (await fetch(`${site.url}/__test/stats`)).json()) as DemoStats;
   const control = async (what: string) => {
     await fetch(`${site.url}/__test/${what}`, { method: "POST" });
@@ -62,5 +67,13 @@ export async function demoSetup() {
     onTestFinished(() => made.close());
     return made;
   }
-  return { site, platform, account, stats, control, api };
+  /** Answers the waiting sign-in request, as the user's phone would. */
+  async function phone(answer: "approve" | "decline") {
+    let id: string | undefined;
+    while (!(id = /name="id" value="([^"]+)"/.exec(await (await fetch(`${site.url}/__phone`)).text())?.[1])) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await fetch(`${site.url}/__phone`, { method: "POST", redirect: "manual", body: new URLSearchParams({ id, answer }) });
+  }
+  return { site, platform, account, stats, control, api, phone };
 }
