@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { BrowserContext, Page } from "playwright";
 import { HumanActionRequiredError, RateLimitedError } from "./errors.js";
-import { captureState, loginContext, loginInstance, type LoginInput } from "./login.js";
+import { captureState, cleanMessage, loginContext, loginInstance, type LoginInput } from "./login.js";
 import type { StorageState } from "./site-state.js";
 import type { StoredCredentials } from "./store/account.js";
 
@@ -56,6 +56,11 @@ export async function performVisibleLogin(input: VisibleLoginInput): Promise<Sto
       if (error instanceof RateLimitedError) throw error;
       // The person takes over. The credentials aren't submitted again.
       if (page.isClosed()) await closed;
+      // Needing a person is why the window is open. Anything else may be a mistake in login().
+      if (!(error instanceof HumanActionRequiredError)) {
+        const why = cleanMessage(error, input.credentials, login);
+        process.emitWarning(`lempuyang: login() failed, so finish it in the window. ${why}`);
+      }
     }
     human.dispose();
 

@@ -142,6 +142,27 @@ describe("performVisibleLogin", () => {
     expect((await login.result).cookies.map((c) => c.name)).toContain("session");
   });
 
+  test("warns why login() failed, without the password", async () => {
+    class Changed extends InvoiceApiImpl {
+      protected override async login(_page: Page, credentials: Credentials) {
+        throw new Error(`no field to take ${credentials.password}`);
+      }
+    }
+    const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+    await expect(start(await demoSetup(), Changed, { timeoutMs: 300 }).result).rejects.toMatchObject(challenge);
+    expect(warnings).toHaveBeenCalledTimes(1);
+    const text = String(warnings.mock.calls[0]![0]);
+    expect(text).toContain("no field to take [redacted]");
+    expect(text.includes(demoCredentials.password)).toBe(false);
+  });
+
+  test("doesn't warn when the site just needs a person", async () => {
+    const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+    const demo = await demoSetup({ mode: "challenge" });
+    await expect(start(demo, InvoiceApiImpl, { timeoutMs: 1000 }).result).rejects.toMatchObject(challenge);
+    expect(warnings).not.toHaveBeenCalled();
+  });
+
   test("gives up when time runs out", async () => {
     const demo = await demoSetup({ mode: "challenge" });
     await expect(start(demo, InvoiceApiImpl, { timeoutMs: 500 }).result).rejects.toMatchObject(challenge);

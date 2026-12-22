@@ -152,7 +152,7 @@ root: true
 
     **Revisit when:** another kind of one-time code is needed.
   one-code-per-step: |
-    Each account gets each time step at most once, and the step is reserved before anything is awaited.
+    Each account gets each time step of a period at most once, and the step is reserved before anything is awaited.
 
     **Why:** many sites refuse a code that was already used. Two simultaneous logins would otherwise choose the same
     step. A step with under three seconds left is skipped, so the code doesn't expire on the way.

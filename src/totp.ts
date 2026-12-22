@@ -100,8 +100,10 @@ export async function nextCode(accountId: string, seed: TotpSeed, clock: Clock =
   // <dc one-code-per-step>
   let step = Math.floor(now / periodMs);
   if ((step + 1) * periodMs - now < 3000) step++;
-  step = Math.max(step, (lastSteps.get(accountId) ?? -1) + 1);
-  lastSteps.set(accountId, step);
+  // Step numbers count periods, so those of another period can't be compared.
+  const counter = JSON.stringify([accountId, seed.period]);
+  step = Math.max(step, (lastSteps.get(counter) ?? -1) + 1);
+  lastSteps.set(counter, step);
   // </dc one-code-per-step>
   // A timer may fire a moment early.
   for (let wait = step * periodMs - now; wait > 0; wait = step * periodMs - clock.now()) await clock.sleep(wait);

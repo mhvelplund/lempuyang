@@ -115,6 +115,14 @@ describe("nextCode", () => {
     expect(codes).toEqual([codeAt(seed, 0), codeAt(seed, 1)]);
   });
 
+  test("doesn't wait for steps counted with another period", async () => {
+    const clock = fakeClock(1_800_000_000);
+    const id = account();
+    await nextCode(id, seed, clock);
+    await nextCode(id, { ...seed, period: 60 }, clock);
+    expect(clock.seconds()).toBe(1_800_000_000);
+  });
+
   test("keeps accounts apart", async () => {
     const clock = fakeClock(0);
     await nextCode(account(), seed, clock);

@@ -82,6 +82,17 @@ export function loginInstance(
   return { api, human, issued, given };
 }
 
+/** An error's message with every secret of this login removed. */
+export function cleanMessage(
+  error: unknown,
+  credentials: StoredCredentials | null,
+  login: ReturnType<typeof loginInstance> | undefined,
+): string {
+  const { username = "", password = "", totp } = credentials ?? {};
+  const secrets = [username, password, totp?.secret ?? "", ...(login?.issued ?? []), ...(login?.human.codes ?? [])];
+  return redact(error instanceof Error ? error.message : String(error), secrets);
+}
+
 export async function captureState(context: BrowserContext, options: CreateApiOptions): Promise<StorageState> {
   // <dc no-state-path/>
   const state = await context.storageState({ indexedDB: true });
@@ -113,10 +124,7 @@ export async function performLogin(input: LoginInput): Promise<StorageState> {
     if (error instanceof RateLimitedError) throw error;
     // <dc redact-login-errors>
     const reason = error instanceof LoginFailedError ? error.reason : "error";
-    const message = error instanceof Error ? error.message : String(error);
-    const { username, password, totp } = credentials;
-    const secrets = [username, password, totp?.secret ?? "", ...(login?.issued ?? []), ...(login?.human.codes ?? [])];
-    const clean = redact(message, secrets);
+    const clean = cleanMessage(error, credentials, login);
     if (error instanceof HumanActionRequiredError) throw new HumanActionRequiredError(error.need, clean);
     throw new LoginFailedError(reason, clean);
     // </dc redact-login-errors>

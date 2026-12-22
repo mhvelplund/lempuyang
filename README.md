@@ -151,7 +151,8 @@ await this.headlessLogin(page, credentials, {
 - **Phone approvals and codes by message** need a way to reach you. Pass `prompts` to `createApi()`, such as
   `prompts: terminalPrompts()`. A login shows at most one approval.
 - **Challenges** need a person at a browser. For development, `await invoices.authenticate({ headed: true })` opens a
-  visible window, and works without stored credentials. An ordinary call never opens one.
+  visible window, and works without stored credentials. If `login()` fails there, a warning says why. An ordinary call
+  never opens one.
 
 A login that needs steps of its own can use `this.human.waitForApproval()` and `this.human.askForCode()`, inside
 `login()` only.
