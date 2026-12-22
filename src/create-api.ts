@@ -1,9 +1,10 @@
 import type { BrowserContextOptions, LaunchOptions } from "playwright";
 import { ApiBase } from "./api-base.js";
-import { runCall } from "./call.js";
+import { runCall, type CallControl } from "./call.js";
 import { LempuyangError } from "./errors.js";
 import type { HumanPrompts } from "./human.js";
 import { defaultPlatform, type Platform } from "./platform/index.js";
+import { abandonable, registerControl } from "./scoped.js";
 import { SessionManager } from "./session.js";
 import { AccountStore } from "./store/account.js";
 
@@ -126,11 +127,32 @@ export async function createApiWith<T extends ApiBase>(
   validate(options);
   const account = new AccountStore(platform, options.site, options.account ?? "default");
   const session = new SessionManager(implementation, options, account);
-  return wrap(implementation, {
-    run: (name, args) => session.run(() => runCall(session, implementation, options, name, args)),
-    authenticate: (authentication) => session.run(() => session.authenticate(authentication)),
-    close: () => session.close(),
+  const make = (control?: CallControl) =>
+    wrap(implementation, {
+      run: (name, args) => session.run(() => runCall(session, implementation, options, name, args, control)),
+      authenticate: (authentication) => session.run(() => session.authenticate(authentication)),
+      close: () => session.close(),
+    });
+  const api = make();
+  registerControl(api, {
+    site: options.site,
+    account: options.account ?? "default",
+    prompts: options.prompts,
+    signIn: (signal) =>
+      abandonable(
+        () =>
+          session.run(async () => {
+            await session.ready();
+            await session.signIn();
+          }),
+        signal,
+      ),
+    scoped: (signal) => {
+      let started = false;
+      return { api: make({ signal, onStart: () => (started = true) }), started: () => started };
+    },
   });
+  return api;
 }
 
 export async function createApi<T extends ApiBase>(

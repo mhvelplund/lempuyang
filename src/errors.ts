@@ -7,9 +7,13 @@ export class LempuyangError extends Error {
 
 const quote = (argument: string) => (/^[\w.:-]+$/.test(argument) ? argument : `"${argument}"`);
 
+/** What the user runs to store credentials. */
+export const credentialsCommand = (site: string, account: string) =>
+  `lempuyang credentials set ${quote(site)} --account ${quote(account)}`;
+
 export class CredentialsMissingError extends LempuyangError {
   constructor(site: string, account: string) {
-    super(`No credentials for site "${site}", account "${account}". Run: lempuyang credentials set ${quote(site)} --account ${quote(account)}`);
+    super(`No credentials for site "${site}", account "${account}". Run: ${credentialsCommand(site, account)}`);
   }
 }
 

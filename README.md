@@ -157,6 +157,90 @@ await this.headlessLogin(page, credentials, {
 A login that needs steps of its own can use `this.human.waitForApproval()` and `this.human.askForCode()`, inside
 `login()` only.
 
+## Use with an AI assistant
+
+An API can be offered to an assistant such as Claude as a set of tools, over MCP (Model Context Protocol). Before you
+set it up:
+
+- **Results leave your computer.** What a tool returns is sent to the assistant, and so to the company that runs it.
+  Lempuyang encrypts what it saves, but that doesn't cover a result after it has been returned.
+- **Website text can mislead an assistant.** A page can contain text written to trick it. Every result says that it came
+  from a website, which reduces the risk but doesn't remove it. Lempuyang can't limit what the assistant does with its
+  other tools.
+
+### Writing the tools
+
+The adapter is a separate entry point. It needs two more packages, `@modelcontextprotocol/server` and `zod`.
+
+```ts
+import { createApi } from "@mhvelplund/lempuyang";
+import { describeTools, mcpPrompts, serveMcp } from "@mhvelplund/lempuyang/mcp";
+import { z } from "zod";
+
+const invoiceTools = describeTools<InvoiceApi>()({
+  get_invoice: {
+    description: "Get one invoice in full, including its lines.",
+    effect: "reads",
+    input: z.object({ id: z.string().describe("Invoice number, such as INV-002") }),
+    call: (api, { id }) => api.getInvoice(id),
+  },
+});
+
+const invoices = await createApi(InvoiceApiImpl, {
+  site: "acme",
+  baseURL: "https://acme.example",
+  startPath: "/invoices",
+  prompts: mcpPrompts(),
+});
+
+await serveMcp(invoices, invoiceTools, { name: "acme-invoices" });
+```
+
+- **Read-only by default.** Tools with `effect: "changes"` aren't offered unless you pass `allowChanges: true`.
+- **Keep results small.** Return summaries from lists, and one full item from a second tool. A result over
+  `maxResultChars` (40,000) is an error.
+- **The API needs `mcpPrompts()`** as its `prompts`. It passes phone approvals on to the assistant, never codes.
+- What a scraper throws or logs goes to standard error. The assistant gets a short, general message.
+
+### Connecting Claude Code and Claude Desktop
+
+Give the assistant the full paths of Node and your compiled script, because it may start the server from another folder:
+
+```text
+claude mcp add acme-invoices "C:\path\to\node.exe" "C:\path\to\server.js"
+```
+
+For Claude Desktop, add this to `%APPDATA%\Claude\claude_desktop_config.json`, and restart it:
+
+```json
+{ "mcpServers": { "acme-invoices": { "command": "C:\\path\\to\\node.exe", "args": ["C:\\path\\to\\server.js"] } } }
+```
+
+Store the credentials first, in a terminal. The assistant can't read or change them.
+
+### Signing in
+
+No tool opens a window. When the site wants an approval on your phone, the assistant says so: approve it, and tell the
+assistant to continue. After a refused or missed sign-in, nothing tries again until the assistant calls the built-in
+`sign_in` tool, which it is told to ask you about first. `sign_in` uses a session that another program has saved, if
+there is one. A site that needs a code by message, or has a challenge, needs a sign-in from your own script.
+
+**Connect one program at a time.** Each starts its own server, and two could sign in at once.
+
+### The demo
+
+With the demo's credentials stored and `mise run demo-site` running in another terminal, print the setup command, then
+run the line it prints for Claude Code:
+
+```text
+mise run demo-mcp-setup
+```
+
+Ask: *Which of my invoices is the largest, and what is it for?* Restart the site with
+`mise run demo-site -- --approval` to see the approval. Then ask to change an invoice. No such tool is offered, but an
+assistant that can run commands may write its own script with your stored credentials instead, so decline that. Remove
+the server with `claude mcp remove demo-invoices`.
+
 ## Pacing
 
 Page loads start at least a second apart (`minPageIntervalMs`), across parallel calls and including login. If the site

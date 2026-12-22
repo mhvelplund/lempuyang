@@ -43,12 +43,21 @@ interface Invoice {
   id: string;
   customer: string;
   amount: number;
+  lines: { description: string; amount: number }[];
 }
 
 const initialInvoices = (): Invoice[] => [
-  { id: "INV-001", customer: "Northwind <Traders>", amount: 120 },
-  { id: "INV-002", customer: "Contoso & Sons", amount: 250.5 },
-  { id: "INV-003", customer: "Fabrikam", amount: 75 },
+  { id: "INV-001", customer: "Northwind <Traders>", amount: 120, lines: [{ description: "Printer paper", amount: 120 }] },
+  {
+    id: "INV-002",
+    customer: "Contoso & Sons",
+    amount: 250.5,
+    lines: [
+      { description: "Office chairs", amount: 200.5 },
+      { description: "Delivery", amount: 50 },
+    ],
+  },
+  { id: "INV-003", customer: "Fabrikam", amount: 75, lines: [{ description: "Coffee beans", amount: 75 }] },
 ];
 
 function emptyState() {
@@ -329,8 +338,13 @@ export async function startDemoSite(options: DemoSiteOptions = {}): Promise<Demo
     const invoice = state.invoices.find((i) => path === `/invoices/${i.id}`);
     if (!invoice) return send(res, 404, "Not found");
     if (method !== "POST") {
+      const lines = invoice.lines
+        .map((line) => `<tr><td>${escape(line.description)}</td><td>${escape(line.amount)}</td></tr>`)
+        .join("");
       return send(res, 200, layout(invoice.id,
-        `<h1>${escape(invoice.id)}</h1><form method="post"><label>Amount <input name="amount" value="${escape(invoice.amount)}"></label><button>Save</button></form>`));
+        `<h1>${escape(invoice.id)}</h1><dl><dt>Customer</dt><dd>${escape(invoice.customer)}</dd></dl>` +
+          `<table><tbody>${lines}</tbody></table>` +
+          `<form method="post"><label>Amount <input name="amount" value="${escape(invoice.amount)}"></label><button>Save</button></form>`));
     }
     const amount = Number(form.get("amount") || NaN);
     if (!Number.isFinite(amount)) return send(res, 400, "Invalid amount");

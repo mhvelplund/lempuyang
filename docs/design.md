@@ -3,7 +3,7 @@
 Lempuyang is a TypeScript framework for putting a typed API in front of a website that doesn't offer one. It is named
 after [Pura Lempuyang Luhur], the gateway to heaven.
 
-Status: milestones 1 and 2 are built; later milestones are design only. The build order is in [milestones].
+Status: milestones 1 to 3 are built; later milestones are design only. The build order is in [milestones].
 
 Choices marked **(designer's call)** are the designer's own and were not requirements. They can be changed.
 
@@ -491,6 +491,17 @@ changes to API classes. Its main rules:
   handover links never go through it.
 - **Results leave the computer.** They go to the company that runs the assistant. Encryption at rest doesn't cover that.
 
+Decided while building it:
+
+- **A call told "approval needed" is abandoned.** Only the login continues. Otherwise the approval would also send the
+  first change, and the assistant's second try would send it again.
+- **A call waits up to 5 seconds** for an approval that was already asked for when it arrived.
+- **`serveMcp()` needs `mcpPrompts()`.** `terminalPrompts()` would read the protocol's own input.
+- **A custom approval message from `login()` isn't passed on**, because it may hold page text. A site that shows a
+  number to pick on the phone therefore doesn't work through an assistant yet.
+- **A change whose result can't be returned** says that the change was made.
+- **`serveMcp()` sends everything else** written to standard output to standard error.
+
 **Check each site's terms.** Paying for access doesn't always include automated or AI use. That decision belongs to the
 person using the API, and each API project should say in its README what is known about its site.
 
@@ -557,6 +568,11 @@ plaintext. Sessions are stored in files and not in the keyring because Credentia
   code needs `authenticate()`.
 - **A TOTP seed stored beside the password weakens two-factor login.** Anyone who gets the keyring gets both factors. It
   is optional for that reason.
+
+- **A change that runs for long can be cut off when the assistant's program closes.** The server finishes running calls,
+  but the program may kill it after a few seconds. The MCP SDK's own client waits about 2 seconds.
+- **Read-only tools don't stop an assistant that can run commands.** In the milestone 3 demo, Claude Code was asked to
+  change an invoice, found no tool for it, and then made the change with its own script, using the stored credentials.
 
 ## Errors
 
@@ -660,6 +676,20 @@ Each was tried on Windows 11 with the versions pinned in `mise.toml` and `packag
 | `otplib` 13 | Version 13.6.0 accepts a given time, but brings several `@otplib` packages and by default refuses seeds under 16 bytes. Many sites issue 10-byte seeds | TOTP is written with `node:crypto` |
 | Visible session used headlessly | The same build reports `Chrome/161` when visible and `HeadlessChrome/161` when headless | A known limit. The demo site accepts it |
 | Seed, username and password in one keyring entry | Not always: an entry holds 1,280 UTF-16 units | The parsed seed is stored, not the link, and `set` refuses what is too long |
+
+## Checked in milestone 3
+
+Each was tried on Windows 11, before or while building.
+
+| Risk | Found | Consequence |
+|---|---|---|
+| Claude Code and SDK 2 | Claude Code 2.1.355 connects with the 2026-07-28 protocol and calls a tool. `serveStdio()` also serves 2025 clients by default | `serveStdio()` is used, and both protocols are tested |
+| Claude Desktop and SDK 2 | Not tested. The 2025 fallback should cover it | Still to be checked by hand |
+| `describeTools()` types | A mapped type over the Zod schemas infers the input of `call`. A wrong argument, a wrong method and a missing `effect` don't compile | No code generation is needed |
+| Errors thrown by a tool | The SDK sends the error's message to the assistant | The adapter catches everything |
+| Invalid input | The SDK refuses it before the handler and doesn't quote the value | Input checks are left to the SDK |
+| Closing | Input ending closes the transport, but running handlers finish | A long change can still be cut off: a known limit |
+| Server killed hard | Its Chromium processes were gone within 4 seconds | No cleanup code for this |
 
 ## Project layout
 

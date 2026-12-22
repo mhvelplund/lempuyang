@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { DEMO_SEED, startDemoSite, type DemoMode, type DemoSite, type DemoStats } from "../examples/demo-site/server.js";
+import { InvoiceApiImpl } from "../examples/demo-site/invoice-api.js";
 import { codeAt, parseSeed } from "../src/totp.js";
+import { demoSetup } from "./helpers.js";
 
 let site: DemoSite;
 beforeEach(async () => {
@@ -265,5 +267,43 @@ describe("demo site modes", () => {
     await mode("totp");
     await post("/__test/reset");
     expect((await password()).next).toBe("/login/totp");
+  });
+});
+
+describe("one invoice", () => {
+  test("its page shows the customer and the lines", async () => {
+    const page = await (await get("/invoices/INV-002", await signIn())).text();
+    expect(page).toContain("Contoso &#38; Sons");
+    expect(page).toContain("<td>Office chairs</td><td>200.5</td>");
+    expect(page).toContain("<td>Delivery</td><td>50</td>");
+  });
+
+  test("getInvoice() reads it in full", async () => {
+    const { api } = await demoSetup();
+    expect(await (await api(InvoiceApiImpl)).getInvoice("INV-002")).toEqual({
+      id: "INV-002",
+      customer: "Contoso & Sons",
+      amount: 250.5,
+      lines: [
+        { description: "Office chairs", amount: 200.5 },
+        { description: "Delivery", amount: 50 },
+      ],
+    });
+  });
+
+  test("getInvoice() unescapes a customer, and gives null when there is no such invoice", async () => {
+    const { api } = await demoSetup();
+    const invoices = await api(InvoiceApiImpl);
+    expect((await invoices.getInvoice("INV-001"))?.customer).toBe("Northwind <Traders>");
+    expect(await invoices.getInvoice("INV-999")).toBeNull();
+    expect(await invoices.getInvoice("..")).toBeNull();
+  });
+
+  test("getInvoice() fails on an error page instead of making up an invoice", async () => {
+    const { api, control } = await demoSetup();
+    const invoices = await api(InvoiceApiImpl);
+    await invoices.getInvoices();
+    await control("break-next");
+    await expect(invoices.getInvoice("INV-001")).rejects.toThrow("500");
   });
 });

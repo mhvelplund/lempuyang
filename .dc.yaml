@@ -90,6 +90,16 @@ root: true
 
     **Why:** `path` writes the session to disk unencrypted.
 "src/call.ts":
+  abandon-only-while-waiting: |
+    A call can be abandoned while it waits, but never once its method runs.
+
+    **Why:** an assistant is told "approval needed" and tries again. If the first call stayed alive, the approval would
+    send its change, and the second try would send it again.
+
+    **Alternatives:** letting the abandoned call finish, as the login does. That changes things twice. Cutting off a
+    running method could leave a change half done.
+
+    **Do not change if:** tempted to add an `await` between the check and the method.
   check-before-unsafe: |
     A method that isn't replay-safe first opens `startPath`, and logs in again if that shows signed out.
 
@@ -104,6 +114,13 @@ root: true
 
     **Do not change if:** tempted to check only on errors.
 "src/session.ts":
+  sign-in-reads-saved-first: |
+    `signIn()` tries the saved session before logging in, and keeps an earlier block until it knows it may try.
+
+    **Why:** the user may have signed in with another program, and then no new request should reach their phone. A site
+    that can't be reached, or answers with an error, proves nothing, so the block stays.
+
+    **Alternatives:** `authenticate()` always logs in, which can buzz the phone for no reason.
   generations: |
     Each login makes a new numbered context, and a call reports expiry for the number it used.
 
@@ -181,3 +198,40 @@ root: true
     so that the site isn't loaded every second.
 
     **Alternatives:** checking `startPath` in the person's own page would throw away what they are doing.
+"src/mcp/server.ts":
+  changes-left-out: |
+    A changing tool is not registered at all unless `allowChanges` is set.
+
+    **Why:** this is the protection. `readOnlyHint` is only a hint that the assistant's program may ignore, while a tool
+    that doesn't exist can't be called, whatever a web page talks the assistant into.
+
+    **Do not change if:** tempted to register the tool and refuse in the handler, which would still advertise it.
+
+    Anything but `reads` counts as changing, so that a misspelled `effect` from JavaScript isn't offered.
+  no-structured-content: |
+    Results are text blocks only: the website note, then the value as JSON. `structuredContent` is never set.
+
+    **Why:** a client may give the assistant the structured value instead of the text, which would skip the note that
+    says the data came from a website.
+  change-made-anyway: |
+    A changing tool whose result can't be returned says that the change was made.
+
+    **Why:** the method has already succeeded. A plain "too long" or "couldn't be read" error would invite the assistant
+    to call again and change things twice.
+  answer-before-approval: |
+    A call is answered "approve this on your phone" without waiting for the approval.
+
+    **Why:** an assistant's program gives up on a slow tool, and the user can't be told to look at their phone while the
+    tool is still running. A call that arrives while an approval already waits gets 5 seconds, which covers a user who
+    has just approved and said so before the browser noticed.
+
+    **Do not change if:** tempted to wait for the approval. The login continues anyway, and the next call joins it.
+"src/mcp/serve.ts":
+  stdout-is-the-protocol: |
+    The protocol gets the real standard output, and everything else written to it goes to standard error.
+
+    **Why:** a scraper's `console.log()` would put a line between protocol messages, which breaks the connection for a
+    reason the author would not guess.
+
+    **Do not change if:** tempted to ask authors not to log. Their dependencies log too. Writing to file descriptor 1
+    directly still gets through.

@@ -7,9 +7,20 @@ export interface Invoice {
   amount: number;
 }
 
+export interface InvoiceLine {
+  description: string;
+  amount: number;
+}
+
+export interface InvoiceDetails extends Invoice {
+  lines: InvoiceLine[];
+}
+
 export interface InvoiceApi {
   getInvoices(): Promise<Invoice[]>;
-  updateInvoice(invoice: Invoice): Promise<void>;
+  /** Null when there is no such invoice. */
+  getInvoice(id: string): Promise<InvoiceDetails | null>;
+  updateInvoice(invoice: Pick<Invoice, "id" | "amount">): Promise<void>;
 }
 
 export class InvoiceApiImpl extends ApiBase implements InvoiceApi {
@@ -42,7 +53,26 @@ export class InvoiceApiImpl extends ApiBase implements InvoiceApi {
     );
   }
 
-  async updateInvoice(invoice: Invoice): Promise<void> {
+  @replaySafe
+  async getInvoice(id: string): Promise<InvoiceDetails | null> {
+    // These would open another page of the site.
+    if (["", ".", ".."].includes(id)) return null;
+    const response = await this.page.goto(`/invoices/${encodeURIComponent(id)}`);
+    if (response?.status() === 404) return null;
+    if (response && !response.ok()) throw new Error(`The site answered ${response.status()}.`);
+    // Read in one go, so that a login page in its place isn't waited for.
+    const found = await this.page.evaluate(() => ({
+      customer: document.querySelector("dd")?.textContent ?? "",
+      amount: Number(document.querySelector<HTMLInputElement>("input[name=amount]")?.value),
+      lines: Array.from(document.querySelectorAll("tbody tr"), (row) => ({
+        description: row.children[0]?.textContent ?? "",
+        amount: Number(row.children[1]?.textContent),
+      })),
+    }));
+    return { id, ...found };
+  }
+
+  async updateInvoice(invoice: Pick<Invoice, "id" | "amount">): Promise<void> {
     const path = `/invoices/${encodeURIComponent(invoice.id)}`;
     await this.page.goto(path);
     await this.page.getByLabel("Amount").fill(String(invoice.amount));

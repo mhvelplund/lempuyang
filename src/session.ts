@@ -1,8 +1,15 @@
 import { chromium, type Browser, type BrowserContext } from "playwright";
-import type { ApiBase } from "./api-base.js";
+import { bindInstance, type ApiBase } from "./api-base.js";
 import type { AuthenticateOptions, CreateApiOptions } from "./create-api.js";
 import { CredentialsMissingError, HumanActionRequiredError, LempuyangError, LoginFailedError } from "./errors.js";
-import { performLogin, type LoginInput, type OpenedPage } from "./login.js";
+import {
+  captureState,
+  loginContext,
+  performLogin,
+  type ApiInternals,
+  type LoginInput,
+  type OpenedPage,
+} from "./login.js";
 import { guardContext, guardPage } from "./pacing/page-guard.js";
 import { Pacer } from "./pacing/pacer.js";
 import { keepSiteState, type StorageState } from "./site-state.js";
@@ -124,6 +131,44 @@ export class SessionManager {
       await this.prepare();
       return this.login({ headed, timeoutMs });
     });
+  }
+
+  // <dc sign-in-reads-saved-first>
+  /** Uses the saved session if it still works, and otherwise logs in, even after a refused or missed login. */
+  async signIn(): Promise<void> {
+    // An attempt that only loaded the saved session has proved nothing, so it is checked below.
+    while (this.pending) if (await this.pending) return;
+    await this.share(async () => {
+      const browser = await this.prepare();
+      const saved = await this.account.loadSession();
+      const working = saved && (await this.stateIfSignedIn(browser, saved));
+      this.blocked = null;
+      if (!working) return this.login();
+      await this.replace(browser, working, (this.current?.generation ?? 0) + 1);
+      await this.enqueueSave(() => this.persist(working));
+      return false;
+    });
+  }
+  // </dc sign-in-reads-saved-first>
+
+  /** The state after opening startPath with `previous`, or null if that shows signed out. */
+  private async stateIfSignedIn(browser: Browser, previous: StorageState): Promise<StorageState | null> {
+    const context = await loginContext({ browser, options: this.options, previous });
+    try {
+      const { page, limited } = await this.openPage(context);
+      const instance = new this.implementation();
+      bindInstance(instance, { page, context, waitForTurn: () => this.waitForTurn() });
+      const check = async () => {
+        const response = await page.goto(this.options.startPath ?? "/");
+        if (await (instance as unknown as ApiInternals).isLoggedOut(page)) return null;
+        // An error page isn't the login page either.
+        if (response && !response.ok()) throw new LempuyangError(`The site answered ${response.status()}.`);
+        return captureState(context, this.options);
+      };
+      return await Promise.race([limited, check()]);
+    } finally {
+      await context.close().catch(() => {});
+    }
   }
 
   async openPage(context: BrowserContext): Promise<OpenedPage> {

@@ -3,6 +3,7 @@ import type { CreateApiOptions } from "./create-api.js";
 import { RateLimitedError, SessionExpiredError } from "./errors.js";
 import type { ApiInternals } from "./login.js";
 import { isReplaySafe } from "./replay-safe.js";
+import { abandonable, CallAbandonedError } from "./scoped.js";
 import type { Lease, SessionManager } from "./session.js";
 
 type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
@@ -11,6 +12,13 @@ type Attempt =
   | { result: "signed-in"; outcome: Outcome }
   | { result: "signed-out-before" }
   | { result: "signed-out-after"; outcome: Outcome };
+
+/** Lets a caller give up on a call that is still waiting. */
+export interface CallControl {
+  signal: AbortSignal;
+  /** Called when a method that isn't replay-safe begins. */
+  onStart(): void;
+}
 
 async function settle(work: () => Promise<unknown>): Promise<Outcome> {
   try {
@@ -26,9 +34,15 @@ export async function runCall(
   options: CreateApiOptions,
   name: string,
   args: unknown[],
+  control?: CallControl,
 ): Promise<unknown> {
   const safe = isReplaySafe((implementation.prototype as any)[name]);
   let started = false;
+  /** From the method's start until the call ends or has to wait again. */
+  let committed = false;
+  const stopIfAbandoned = () => {
+    if (control?.signal.aborted) throw new CallAbandonedError();
+  };
 
   async function attempt(lease: Lease, check: boolean): Promise<Attempt> {
     const { page, limited } = await session.openPage(lease.context);
@@ -45,7 +59,13 @@ export async function runCall(
       }
       // </dc check-before-unsafe>
 
+      // <dc abandon-only-while-waiting>
+      // No await between this check and the method.
+      stopIfAbandoned();
+      committed = true;
+      // </dc abandon-only-while-waiting>
       started = !safe;
+      if (started) control?.onStart();
       const outcome = await settle(() => unlessLimited((instance as any)[name](...args)));
       // Also catches a method that swallowed the failed load.
       await unlessLimited(Promise.resolve());
@@ -69,6 +89,7 @@ export async function runCall(
     let checked = false;
     let repeated = false;
     for (;;) {
+      stopIfAbandoned();
       const lease = await session.acquire();
       let done: Attempt;
       try {
@@ -83,6 +104,7 @@ export async function runCall(
       }
       if (done.result === "signed-out-before") {
         checked = true;
+        stopIfAbandoned();
         await session.loginAfter(lease.generation);
         continue;
       }
@@ -92,17 +114,23 @@ export async function runCall(
       }
       if (repeated) throw new SessionExpiredError(false);
       repeated = true;
+      committed = false;
+      stopIfAbandoned();
       await session.loginAfter(lease.generation);
     }
   }
 
-  await session.ready();
-  try {
-    return await sequence();
-  } catch (error) {
-    if (started && error instanceof RateLimitedError && !error.mayHavePartlyCompleted) {
-      throw new RateLimitedError(error.retryAt, true);
+  async function whole(): Promise<unknown> {
+    await session.ready();
+    try {
+      return await sequence();
+    } catch (error) {
+      if (started && error instanceof RateLimitedError && !error.mayHavePartlyCompleted) {
+        throw new RateLimitedError(error.retryAt, true);
+      }
+      throw error;
     }
-    throw error;
   }
+
+  return control ? abandonable(whole, control.signal, () => !committed) : whole();
 }

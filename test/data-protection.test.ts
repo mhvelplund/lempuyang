@@ -16,7 +16,7 @@ async function saved() {
   const setup = await demoSetup();
   const first = await setup.api(InvoiceApiImpl);
   await first.getInvoices();
-  await first.updateInvoice({ id: "INV-001", customer: "", amount: 5 });
+  await first.updateInvoice({ id: "INV-001", amount: 5 });
   await first.close();
   const next = async (account = "default") => {
     const invoices = await setup.api(InvoiceApiImpl, { account });

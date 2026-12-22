@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
+import { z } from "zod";
 import { ApiBase } from "../src/api-base.js";
 import { wrap, type CallRunner } from "../src/create-api.js";
+import { describeTools } from "../src/mcp/describe-tools.js";
 
 interface Greeter {
   greet(name: string): Promise<string>;
@@ -41,3 +43,23 @@ test("the wrapper satisfies the interface", async () => {
   const greeter: Greeter = wrap(Impl, runner);
   expect(await greeter.greet("you")).toBe("hi you");
 });
+
+// Checked by the build; never run.
+export function toolsRejectedByTheCompiler(): void {
+  const input = z.object({ name: z.string() });
+  describeTools<Greeter>()({
+    right: { description: "", effect: "reads", input, call: (api, { name }) => api.greet(name) },
+  });
+  describeTools<Greeter>()({
+    // @ts-expect-error a wrong argument
+    wrong: { description: "", effect: "reads", input, call: (api, { name }) => api.greet(name.length) },
+  });
+  describeTools<Greeter>()({
+    // @ts-expect-error a method the API doesn't have
+    unknown: { description: "", effect: "reads", input, call: (api) => api.shout() },
+  });
+  describeTools<Greeter>()({
+    // @ts-expect-error effect is required
+    silent: { description: "", input, call: (api, { name }) => api.greet(name) },
+  });
+}

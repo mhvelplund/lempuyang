@@ -1,38 +1,20 @@
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { onTestFinished } from "vitest";
 import { DEMO_SEED, startDemoSite, type DemoMode, type DemoStats } from "../examples/demo-site/server.js";
 import type { ApiBase } from "../src/api-base.js";
-import { createApiWith, type CreateApiOptions } from "../src/create-api.js";
-import type { Platform, SecretStore } from "../src/platform/index.js";
+import { createApiWith, type ApiSession, type CreateApiOptions } from "../src/create-api.js";
+import type { Tools } from "../src/mcp/describe-tools.js";
+import { ToolHost, type ServeMcpOptions } from "../src/mcp/server.js";
+import type { Platform } from "../src/platform/index.js";
 import { AccountStore } from "../src/store/account.js";
 import { parseSeed } from "../src/totp.js";
+import { MemorySecrets } from "./memory-secrets.js";
 
-export class MemorySecrets implements SecretStore {
-  unavailable = false;
-  private readonly values = new Map<string, string>();
-
-  private check(): void {
-    if (this.unavailable) throw new Error("keyring unavailable (test)");
-  }
-  async get(name: string) {
-    this.check();
-    return this.values.get(name) ?? null;
-  }
-  async set(name: string, value: string) {
-    this.check();
-    this.values.set(name, value);
-  }
-  async delete(name: string) {
-    this.check();
-    return this.values.delete(name);
-  }
-  async list() {
-    this.check();
-    return [...this.values.keys()];
-  }
-}
+export { MemorySecrets };
 
 export async function testPlatform(): Promise<Platform & { secrets: MemorySecrets }> {
   const dataRoot = await mkdtemp(path.join(tmpdir(), "lempuyang-test-"));
@@ -76,4 +58,34 @@ export async function demoSetup(
     await fetch(`${site.url}/__phone`, { method: "POST", redirect: "manual", body: new URLSearchParams({ id, answer }) });
   }
   return { site, platform, account, stats, control, api, phone };
+}
+
+/** An MCP client connected to a tool host for `api`, in memory. */
+export async function mcpClient<A extends object>(
+  api: A & ApiSession,
+  tools: Tools<A>,
+  options: Partial<ServeMcpOptions> = {},
+) {
+  const log: string[] = [];
+  const host = new ToolHost(api, tools, { name: "test", ...options }, (text) => log.push(text));
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await host.createServer().connect(serverSide);
+  const client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(clientSide);
+  onTestFinished(async () => {
+    await client.close();
+    await host.stop();
+  });
+  /** A tool call, with a refusal by the protocol reported like any other error. */
+  async function call(name: string, args: Record<string, unknown> = {}, request?: { signal?: AbortSignal }) {
+    try {
+      const result = await client.callTool({ name, arguments: args }, request);
+      const texts = result.content.map((block) => (block.type === "text" ? block.text : block.type));
+      return { isError: result.isError === true, texts, text: texts.join("\n"), result };
+    } catch (error) {
+      const text = String(error);
+      return { isError: true, texts: [text], text, result: undefined };
+    }
+  }
+  return { client, host, log, call };
 }

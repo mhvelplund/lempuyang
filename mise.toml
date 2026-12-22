@@ -43,3 +43,7 @@ run = "node build/examples/demo-site/demo.js"
 
 [tasks.demo-login]
 run = "node build/examples/demo-site/demo-login.js"
+
+[tasks.demo-mcp-setup]
+depends = ["build"]
+run = "node build/examples/demo-site/demo-mcp-setup.js"
