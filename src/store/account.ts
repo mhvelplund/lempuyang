@@ -11,8 +11,11 @@ export interface StoredCredentials {
   password: string;
 }
 
+// <dc fold-case/>
+const fold = (name: string) => name.toLowerCase();
+
 const entryName = (kind: "credentials" | "key", site: string, account: string) =>
-  `${kind}:${encodeURIComponent(site)}:${encodeURIComponent(account)}`;
+  `${kind}:${encodeURIComponent(fold(site))}:${encodeURIComponent(fold(account))}`;
 
 export class AccountStore {
   readonly folder: string;
@@ -25,10 +28,10 @@ export class AccountStore {
     readonly site: string,
     readonly account: string,
   ) {
-    const id = createHash("sha256").update(JSON.stringify([site, account])).digest("hex").slice(0, 32);
+    const id = createHash("sha256").update(JSON.stringify([fold(site), fold(account)])).digest("hex").slice(0, 32);
     this.folder = path.join(platform.dataRoot, id);
     this.secrets = platform.secrets;
-    this.binding = { site, account, kind: "session" };
+    this.binding = { site: fold(site), account: fold(account), kind: "session" };
     this.sessionFile = path.join(this.folder, "session.bin");
   }
 
@@ -74,7 +77,14 @@ export class AccountStore {
     await writeAtomic(this.sessionFile, seal(key, this.binding, Buffer.from(JSON.stringify(state))));
   }
 
+  /** Whether the key is still the stored one. It isn't after the credentials were deleted or given a new user. */
+  async hasKey(key: Buffer): Promise<boolean> {
+    return (await this.getKey())?.equals(key) ?? false;
+  }
+
+  /** Deletes the key too, so that a running program doesn't save the old session again. */
   async deleteSession(): Promise<void> {
+    await this.secrets.delete(entryName("key", this.site, this.account));
     await rm(this.sessionFile, { force: true });
   }
 

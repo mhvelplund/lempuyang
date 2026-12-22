@@ -451,7 +451,11 @@ lempuyang credentials delete <site> [--account <name>]
 ```
 
 `list` prints names only. `delete` also removes that account's key and encrypted files. `set` deletes the saved session when the
-username differs from the stored one, so that calls don't continue as the old user.
+username differs from the stored one, so that calls don't continue as the old user. It deletes the account's key with
+it, and a session is only saved while its key is still stored, so a program that is already running can't write the old
+session back. That program keeps the session in memory until it next logs in.
+
+Site and account names ignore case, as Credential Manager does.
 
 Credentials are passed as an argument to `login()`. The framework never puts them on `this`, in a log or in an error.
 This is a guardrail, not isolation: `login()` and the scrapers share a class, and an author can still store what they

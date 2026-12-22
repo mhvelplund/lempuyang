@@ -42,6 +42,15 @@ class Probe extends InvoiceApiImpl {
 const sessionExists = (folder: string) => stat(path.join(folder, "session.bin")).then((s) => s.isFile(), () => false);
 
 describe("login", () => {
+  test("a running API doesn't save a session again after it was deleted", async () => {
+    const { api, account } = await demoSetup();
+    const invoices = await api(InvoiceApiImpl);
+    await invoices.getInvoices();
+    await account.deleteSession();
+    await invoices.getInvoices();
+    expect(await sessionExists(account.folder)).toBe(false);
+  });
+
   test("the first call logs in once", async () => {
     const { api, stats } = await demoSetup();
     const invoices = await api(InvoiceApiImpl);

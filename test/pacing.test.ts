@@ -56,6 +56,26 @@ describe("spacing", () => {
     for (const gap of gaps([loads[0]!, loads[1]!, loads[3]!, loads[4]!])) expect(gap).toBeGreaterThanOrEqual(SPACED);
   });
 
+  test("a limited iframe doesn't back off the site", async () => {
+    class Widget extends InvoiceApiImpl {
+      @replaySafe
+      async withFrame(): Promise<void> {
+        await this.page.goto("/invoices");
+        await fetch(new URL("/__test/limit-requests?retryAfter=120", this.page.url()), { method: "POST" });
+        await this.page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const frame = Object.assign(document.createElement("iframe"), { src: "/invoices", onload: resolve });
+              document.body.append(frame);
+            }),
+        );
+      }
+    }
+    const { api } = await loggedIn(Widget);
+    await api.withFrame();
+    expect(await api.getInvoices()).toHaveLength(3);
+  });
+
   test("iframes and redirects use no turn", async () => {
     class Frames extends InvoiceApiImpl {
       @replaySafe

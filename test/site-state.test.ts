@@ -38,6 +38,10 @@ describe("redact", () => {
     expect(redact(text, [secret])).toBe('a [redacted] b "[redacted]" c [redacted]');
   });
 
+  test("removes the form-encoded form", () => {
+    expect(redact("?password=p%40ss+word", ["p@ss word"])).toBe("?password=[redacted]");
+  });
+
   test("replaces the longest secret first", () => {
     expect(redact("abcdef abc", ["abc", "abcdef"])).toBe("[redacted] [redacted]");
   });

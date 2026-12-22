@@ -24,12 +24,13 @@ function question(label: string, hidden: boolean): Promise<string> {
   return new Promise((resolve, reject) => {
     readline.on("SIGINT", () => {
       readline.close();
-      reject(new LempuyangError("Cancelled."));
     });
+    // Ctrl+C, or the end of input. Does nothing after an answer.
+    readline.on("close", () => reject(new LempuyangError("Cancelled.")));
     readline.question(`${label}: `, (answer) => {
-      readline.close();
       if (hidden) process.stdout.write("\n");
       resolve(answer);
+      readline.close();
     });
     muted = hidden;
   });

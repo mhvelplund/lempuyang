@@ -5,9 +5,11 @@ export class LempuyangError extends Error {
   }
 }
 
+const quote = (argument: string) => (/^[\w.:-]+$/.test(argument) ? argument : `"${argument}"`);
+
 export class CredentialsMissingError extends LempuyangError {
   constructor(site: string, account: string) {
-    super(`No credentials for site "${site}", account "${account}". Run: lempuyang credentials set ${site} --account ${account}`);
+    super(`No credentials for site "${site}", account "${account}". Run: lempuyang credentials set ${quote(site)} --account ${quote(account)}`);
   }
 }
 

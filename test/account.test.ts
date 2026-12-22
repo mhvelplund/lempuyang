@@ -32,6 +32,14 @@ describe("account store", () => {
     ]);
   });
 
+  test("names ignore case, as Credential Manager does", async () => {
+    const platform = await testPlatform();
+    await new AccountStore(platform, "Acme", "Me").setCredentials(credentials);
+    const lower = new AccountStore(platform, "acme", "me");
+    expect(lower.folder).toBe(new AccountStore(platform, "Acme", "Me").folder);
+    expect((await lower.getCredentials()).username).toBe(credentials.username);
+  });
+
   test("stores credentials and names the command when they are missing", async () => {
     const platform = await testPlatform();
     const store = new AccountStore(platform, "acme", "me");

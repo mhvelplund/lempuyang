@@ -22,6 +22,8 @@ interface Working {
   state: StorageState;
   leases: number;
   expired: boolean;
+  /** Saved for a key that has since been replaced, so it may belong to another user. */
+  stale?: boolean;
 }
 
 export class SessionManager {
@@ -91,20 +93,26 @@ export class SessionManager {
 
   save(lease: Lease): Promise<void> {
     // <dc save-never-fails-a-call>
-    this.saving = this.saving.then(async () => {
-      try {
-        const current = this.current;
-        if (!current || current.generation !== lease.generation || !this.key) return;
-        const captured = await lease.context.storageState({ indexedDB: true });
-        if (this.current?.generation !== lease.generation) return;
-        current.state = this.reduce(captured);
-        await this.account.saveSession(this.key, current.state);
-      } catch (error) {
-        warnNotSaved(error);
-      }
+    return this.enqueueSave(async () => {
+      const current = this.current;
+      if (!current || current.stale || current.generation !== lease.generation) return;
+      const captured = await lease.context.storageState({ indexedDB: true });
+      if (this.current?.generation !== lease.generation) return;
+      current.state = this.reduce(captured);
+      await this.persist(current.state);
     });
-    return this.saving;
     // </dc save-never-fails-a-call>
+  }
+
+  /** Writes run one at a time, so that an older one can't finish last. */
+  private enqueueSave(work: () => Promise<void>): Promise<void> {
+    this.saving = this.saving.then(work).catch(warnNotSaved);
+    return this.saving;
+  }
+
+  private async persist(state: StorageState): Promise<void> {
+    // <dc save-only-with-stored-key/>
+    if (this.key && (await this.account.hasKey(this.key))) await this.account.saveSession(this.key, state);
   }
 
   async authenticate(): Promise<void> {
@@ -162,7 +170,12 @@ export class SessionManager {
 
   /** The key is read before anything else, so that a keyring failure costs no login. */
   private async prepare(): Promise<Browser> {
-    this.key = await this.account.getOrCreateKey();
+    const key = await this.account.getOrCreateKey();
+    if (this.current && this.key && !key.equals(this.key)) {
+      this.current.stale = true;
+      this.current.expired = true;
+    }
+    this.key = key;
     if (!this.browser?.isConnected()) {
       this.browser = await chromium.launch({ channel: "chromium", headless: true, ...this.options.launch });
     }
@@ -190,7 +203,8 @@ export class SessionManager {
   private async login(): Promise<boolean> {
     const browser = this.browser!;
     const credentials = await this.account.getCredentials();
-    const previous = this.current?.state ?? (await this.account.loadSession());
+    const current = this.current;
+    const previous = current ? (current.stale ? null : current.state) : await this.account.loadSession();
     let state: StorageState;
     try {
       state = await performLogin({
@@ -207,11 +221,7 @@ export class SessionManager {
       throw error;
     }
     await this.replace(browser, state, (this.current?.generation ?? 0) + 1);
-    try {
-      await this.account.saveSession(this.key!, state);
-    } catch (error) {
-      warnNotSaved(error);
-    }
+    await this.enqueueSave(() => this.persist(state));
     return true;
   }
 

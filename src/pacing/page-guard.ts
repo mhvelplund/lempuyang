@@ -75,6 +75,10 @@ function hasFrame(request: Request): boolean {
   }
 }
 
+function isSubframe(request: Request): boolean {
+  return hasFrame(request) && request.frame().parentFrame() !== null;
+}
+
 /** A load that no guard can pause, such as a popup's first, still spaces the next one. */
 function noteUnguarded(request: Request, pacer: Pacer): void {
   if (!request.isNavigationRequest()) return;
@@ -95,7 +99,8 @@ export function guardContext(context: BrowserContext, pacer: Pacer): void {
   const unclaimed = new Map<string, Date>();
   context.on("response", (response) => {
     const retryAt = limitOf(response);
-    if (!retryAt) return;
+    // Frames aren't page loads, and often belong to other sites.
+    if (!retryAt || isSubframe(response.request())) return;
     pacer.limit(retryAt);
     if (!hasFrame(response.request())) unclaimed.set(response.url(), retryAt);
   });

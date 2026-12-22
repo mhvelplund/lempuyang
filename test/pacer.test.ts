@@ -63,6 +63,7 @@ describe("retryAtFrom", () => {
     ["Tue Dec 22 12:05:00 2026", now + 300_000],
     ["Tue, 22 Dec 2026 11:00:00 GMT", now],
     ["soon", now + 60_000],
+    ["Try 5", now + 60_000],
     ["-5", now + 60_000],
     ["", now + 60_000],
     [undefined, now + 60_000],

@@ -24,6 +24,8 @@ export async function headlessLogin(
       // Errors are ignored here because the page may be navigating.
       if (await form.rejected?.isVisible().catch(() => false)) break;
       if (!(await isLoggedOut().catch(() => true))) return;
+      // The attempt was abandoned, such as after a rate limit.
+      if (page.isClosed()) break;
       await sleep(100);
     }
   } catch (error) {

@@ -47,7 +47,8 @@ export class Pacer {
 
 function httpDate(header: string): number {
   // All three HTTP date forms start with a weekday and mean UTC, though asctime doesn't say so.
-  if (!/^[A-Za-z]{3}/.test(header)) return NaN;
+  // Date.parse alone accepts text such as "Try 5".
+  if (!/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? /.test(header)) return NaN;
   return Date.parse(header.endsWith("GMT") ? header : `${header} GMT`);
 }
 

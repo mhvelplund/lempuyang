@@ -33,6 +33,12 @@ root: true
 
     **Why:** `never` is assignable to every type, so a wrapper with a `never` member would still satisfy an interface
     that needs the method. Removing the key makes both the call and the assignment fail to compile.
+"src/store/account.ts":
+  fold-case: |
+    Site and account names are lower-cased for the keyring entries, the folder and the additional data.
+
+    **Why:** Windows Credential Manager ignores case in entry names. `Acme` and `acme` shared credentials and a key but
+    had separate folders, so a new user stored under one name left the other name's session in place.
 "src/site-state.ts":
   drop-other-sites: |
     Only cookies the target host or a `sessionHosts` entry would be sent, and storage of those hosts, are kept.
@@ -92,6 +98,15 @@ root: true
 
     **Why:** an error after a successful update would invite the caller to send it again. The warning carries only the
     error code, so no path or content leaks.
+  save-only-with-stored-key: |
+    A session is written only if the key in memory is still the one in the keyring. `credentials delete`, and `set`
+    with another username, remove the key.
+
+    **Why:** a program that was already running would otherwise write the old user's session back after the command
+    removed it. A later login in that program also starts from an empty state.
+
+    **Do not change if:** tempted to skip the keyring read. A running program still uses the old session in memory until
+    it next logs in.
 "src/pacing/page-guard.ts":
   pace-with-cdp-fetch: |
     Page loads are held back with Chromium's `Fetch` domain over a CDP session, limited to documents.
