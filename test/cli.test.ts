@@ -247,6 +247,12 @@ describe("vault commands", () => {
     expect(await platform.vault.exists()).toBe(false);
   });
 
+  test("lock without a vault doesn't claim to have locked anything", async () => {
+    const result = await run(await server(), ["vault", "lock"]);
+    expect(result.code).toBe(1);
+    expect(result.text()).toBe("There is no vault. Run: lempuyang vault create");
+  });
+
   test("create twice, and unlock without a vault, return 1", async () => {
     const platform = await server();
     const early = await run(platform, ["vault", "unlock"], PASSPHRASE);

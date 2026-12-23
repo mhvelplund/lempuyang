@@ -13,13 +13,14 @@ export async function vaultCommand(command: VaultCommand, platform: Platform, te
   };
   if (!vault) return fail("This computer's own keyring is used, so there is no vault.");
 
+  const exists = await vault.exists();
+  if (!exists && command !== "create") return fail("There is no vault. Run: lempuyang vault create");
   if (command === "lock") {
     await vault.lock();
     terminal.print("Locked the vault.");
     return 0;
   }
 
-  const exists = await vault.exists();
   if (command === "create") {
     if (exists) return fail("There is already a vault.");
     const passphrase = await terminal.askHidden("Passphrase");
@@ -31,7 +32,6 @@ export async function vaultCommand(command: VaultCommand, platform: Platform, te
     terminal.print("A forgotten passphrase can't be recovered.");
     terminal.print("Anything stored in the desktop's keyring is no longer used.");
   } else {
-    if (!exists) return fail("There is no vault. Run: lempuyang vault create");
     if (!(await vault.unlock(await terminal.askHidden("Passphrase")))) return fail("Wrong passphrase.");
     terminal.print("Unlocked the vault.");
   }
