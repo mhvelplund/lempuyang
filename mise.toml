@@ -3,15 +3,19 @@ node = "26.15.1"
 
 [tools."http:dc"]
 version = "1.5.0"
-url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-x86_64-pc-windows-msvc.exe"
-checksum = "sha256:ef486df5006f2b7b8be2c512b8cd6dfe622b17452f5555675ee224a933ead67f"
 bin = "dc"
+
+[tools."http:dc".platforms]
+windows-x64 = { url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-x86_64-pc-windows-msvc.exe", checksum = "sha256:ef486df5006f2b7b8be2c512b8cd6dfe622b17452f5555675ee224a933ead67f" }
+linux-x64 = { url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-x86_64-unknown-linux-musl", checksum = "sha256:783a093bdebf2ec91369eecab39277d54e3537ca82b9772e0e58168bdb21f176" }
 
 [tools."http:dc-typescript"]
 version = "1.5.0"
-url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-typescript-x86_64-pc-windows-msvc.exe"
-checksum = "sha256:36bb96a47dce2266426c900fa9855453c43370edacee568cbfb958802b1a6d67"
 bin = "dc-typescript"
+
+[tools."http:dc-typescript".platforms]
+windows-x64 = { url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-typescript-x86_64-pc-windows-msvc.exe", checksum = "sha256:36bb96a47dce2266426c900fa9855453c43370edacee568cbfb958802b1a6d67" }
+linux-x64 = { url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-typescript-x86_64-unknown-linux-musl", checksum = "sha256:73a8b633b7018526b021fa9f722a757cb992461a6e25873322ba713e9958705a" }
 
 [tasks.setup]
 run = ["npm ci", "npx playwright install --no-shell chromium"]
