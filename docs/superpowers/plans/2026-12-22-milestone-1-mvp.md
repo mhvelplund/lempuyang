@@ -8,7 +8,7 @@
 
 **Tech Stack:** Node 26.15.1, TypeScript 7.1.2, Playwright 1.66.1, `@napi-rs/keyring` 2.1.3, Vitest 5.1.2 (Vite 8.4.5), mise, `dc` 1.5.0.
 
-**Spec:** `docs/milestones/01-mvp.md` and `docs/design.md`. Read both. `docs/milestones/README.md` has the finishing rules.
+**Spec:** `docs/index.md` and `docs/design.md`. Read both. `docs/milestones/README.md` has the finishing rules.
 
 ## Working rules for the implementer
 
@@ -135,8 +135,8 @@ test/                    one *.test.ts per area, helpers.ts
 - [x] **Step 7:** Add a short "Checked in milestone 1" section to `docs/design.md` with each answer, and correct any statement that proved false. Remove "This file is a starting point and hasn't been run yet." If a "Stop" row fails, end here and report `needs input`.
 - [x] **Step 8:** Write the scoped name into the documents. Leave the `lempuyang` command, keyring service and folder names alone.
   - `docs/design.md`, "Project layout": the package is `@mhvelplund/lempuyang` with a `lempuyang` command, and the reference project uses `"@mhvelplund/lempuyang": "file:../lempuyang"`.
-  - `docs/milestones/03-mcp-adapter.md`: the entry point is `@mhvelplund/lempuyang/mcp`.
-  - `docs/milestones/04-reference-implementation.md`: the dependency in task 2, and the two import names in the acceptance tests.
+  - `docs/index.md`: the entry point is `@mhvelplund/lempuyang/mcp`.
+  - `docs/index.md`: the dependency in task 2, and the two import names in the acceptance tests.
 - [x] **Step 9:** Commit `chore: add toolchain and record risk checks`.
 
 ---

@@ -86,7 +86,7 @@ The host supplies `prompts`, so approvals and handovers work the same way for ev
 ### Host process
 
 - It opens each API when first needed. All callers share that API object, so the rules for parallel calls and
-  [pacing](../design.md#pacing) from milestone 1 apply to all of them together.
+  [pacing](../control-flow.md#pacing) from milestone 1 apply to all of them together.
 - MCP is available at `http://127.0.0.1:4718/<api name>`. Every request needs the token, which is created on first start
   and kept in the keyring.
 - Any website open in the user's browser can try to call localhost. Refuse requests with an `Origin` header or an
@@ -108,7 +108,7 @@ Otherwise a restart loop could lock an account or flood the phone. Store the las
 3. The user opens the link. The page shows the login page as a live picture, and passes on taps, typing and scrolling.
    Popups opened by the login page are shown too.
 4. The host checks for completion in the same way as visible login in
-   [milestone 2](02-totp-and-human-fallback.md#visible-login).
+   [visible login](../control-flow.md#visible-login).
 5. It saves the session, tells the phone, and closes the login page.
 
 **Protecting the page.** Whoever has it controls a browser that is signing in:

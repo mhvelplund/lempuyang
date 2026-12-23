@@ -13,7 +13,7 @@ themselves, headlessly.
 - **Check each site's terms.** Paying for access doesn't always include automated use. That decision is yours.
 - **Windows 11 only** so far. Passkeys aren't supported.
 
-See the [design](docs/design.md) and the [milestones](docs/milestones/README.md).
+See the [developer documentation](docs/index.md) and the [milestones](docs/milestones/README.md).
 
 ## Setup
 
@@ -294,7 +294,7 @@ arguments.
 Credentials and one encryption key per account are kept in Windows Credential Manager. Sessions are stored encrypted in
 `%LOCALAPPDATA%\lempuyang\`. Only the target site's cookies and storage are saved, plus hosts named in `sessionHosts`.
 Other programs running as your Windows user can read the keyring, so this doesn't protect against malware in your own
-account. See [data at rest](docs/design.md#data-at-rest).
+account. See [data at rest](docs/state-and-integrations.md#data-at-rest).
 
 ## Errors
 

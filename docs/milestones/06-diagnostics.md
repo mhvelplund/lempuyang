@@ -61,7 +61,7 @@ if there is no logger.
 ## Behavior
 
 **Evidence is Playwright data, so it is encrypted at rest** with the account's key, like sessions. See
-[Data at rest](../design.md#data-at-rest).
+[Data at rest](../state-and-integrations.md#data-at-rest).
 
 - Screenshots are taken into memory and encrypted straight away.
 - Playwright writes traces as readable files while recording. Set `tracesDir` to a private folder,

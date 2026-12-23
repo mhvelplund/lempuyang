@@ -8,7 +8,7 @@
 
 **Tech Stack:** As before, plus `@modelcontextprotocol/server` 2.6.0 and `zod` 4.6.7 as optional peers, and `@modelcontextprotocol/client` 2.6.0 in tests.
 
-**Spec:** `docs/milestones/03-mcp-adapter.md` and `docs/design.md`. Read both. `docs/milestones/README.md` has the finishing rules.
+**Spec:** `docs/index.md` and `docs/design.md`. Read both. `docs/milestones/README.md` has the finishing rules.
 
 ## Risks, checked while planning
 
@@ -283,7 +283,7 @@ The three tools are those in the milestone's example. The invoice page also show
 
 ### Task 5: Setup, documents and final check
 
-**Files:** Create `examples/demo-site/demo-mcp-setup.ts`, `test/demo-mcp.test.ts`. Modify `mise.toml`, `README.md`, `docs/design.md`, `docs/milestones/03-mcp-adapter.md`.
+**Files:** Create `examples/demo-site/demo-mcp-setup.ts`, `test/demo-mcp.test.ts`. Modify `mise.toml`, `README.md`, `docs/design.md`, `docs/index.md`.
 
 **Produces:** mise task `demo-mcp-setup` and `setupText(node: string, script: string): string`: the Claude Code command, then the JSON for Claude Desktop.
 
