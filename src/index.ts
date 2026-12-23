@@ -15,6 +15,7 @@ export {
   LoginFailedError,
   ManualSignInError,
   RateLimitedError,
+  SecretsLockedError,
   SessionExpiredError,
 } from "./errors.js";
 export type { Human, HumanPrompts, HumanRequest } from "./human.js";

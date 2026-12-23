@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { open, seal, writeAtomic, type Binding } from "../src/store/sealed-file.js";
@@ -46,6 +46,11 @@ describe("sealed file", () => {
     }
   });
 
+  test("still opens a session sealed before the vault existed", () => {
+    const sealed = Buffer.from("TFBZRwFEMJJLC21efpD0HkKfUvhmuT0RCa2q5dY5JwMZESfHe+btvRiQ48WgPapGUSiutTObMd0=", "base64");
+    expect(open(Buffer.alloc(32, 7), binding, sealed)?.toString()).toBe("sealed before the vault");
+  });
+
   test("writes atomically and leaves no temporary file", async () => {
     const { dataRoot } = await testPlatform();
     const file = path.join(dataRoot, "folder", "session.bin");
@@ -53,6 +58,14 @@ describe("sealed file", () => {
     await writeAtomic(file, Buffer.from("two"));
     expect((await readFile(file)).toString()).toBe("two");
     expect(await readdir(path.dirname(file))).toEqual(["session.bin"]);
+  });
+
+  test.skipIf(process.platform === "win32")("only the user can read the files and folders", async () => {
+    const { dataRoot } = await testPlatform();
+    const file = path.join(dataRoot, "folder", "session.bin");
+    await writeAtomic(file, Buffer.from("x"));
+    expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
   });
 
   test("removes the temporary file when the rename fails", async () => {

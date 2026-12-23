@@ -169,7 +169,10 @@ describe("performVisibleLogin", () => {
   });
 });
 
-describe("authenticate({ headed: true })", () => {
+// These open real windows, which Linux can't without a display.
+const noDisplay = process.platform === "linux" && !process.env["DISPLAY"];
+
+describe.skipIf(noDisplay)("authenticate({ headed: true })", () => {
   /** The visible browser's first page, once there is one. */
   function visiblePage() {
     const launch = vi.spyOn(chromium, "launch");

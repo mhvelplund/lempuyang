@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { runCli } from "../src/cli/main.js";
 import type { Terminal } from "../src/cli/prompt.js";
 import { AccountStore } from "../src/store/account.js";
+import { Vault } from "../src/store/vault.js";
 import { testPlatform } from "./helpers.js";
 
 const OPTIONAL = "TOTP seed (optional, press Enter to skip)";
@@ -188,5 +189,98 @@ describe("the TOTP seed", () => {
     const result = await set(platform, "u", password, "A".repeat(128));
     expect(result.code).toBe(1);
     expect(result.text()).toContain("too long");
+  });
+});
+
+describe("vault commands", () => {
+  const PASSPHRASE = "a long test passphrase";
+  const NOTICE = "Enable lingering.";
+
+  async function server() {
+    const { dataRoot } = await testPlatform();
+    const vault = new Vault(dataRoot, { path: path.join(dataRoot, "run"), check: async () => {} });
+    return { secrets: vault, dataRoot, vault, vaultNotice: async () => NOTICE };
+  }
+
+  const run = async (platform: Awaited<ReturnType<typeof server>>, args: string[], ...answers: string[]) => {
+    const script = scripted(...answers);
+    return { code: await runCli(args, platform, script.terminal), ...script };
+  };
+
+  test("create asks twice, unlocks and prints what to know", async () => {
+    const platform = await server();
+    const made = await run(platform, ["vault", "create"], PASSPHRASE, PASSPHRASE);
+    expect(made.code).toBe(0);
+    expect(made.asked).toEqual(["hidden Passphrase", "hidden Repeat the passphrase"]);
+    expect(made.text()).toContain("can't be recovered");
+    expect(made.text()).toContain("no longer used");
+    expect(made.text()).toContain(NOTICE);
+    expect(made.text().includes(PASSPHRASE)).toBe(false);
+    expect((await run(platform, ["credentials", "set", "demo"], "u", "p")).code).toBe(0);
+    expect((await run(platform, ["credentials", "list"])).output).toEqual(["demo  default"]);
+    expect((await run(platform, ["credentials", "delete", "demo"])).code).toBe(0);
+  });
+
+  test("lock, then unlock", async () => {
+    const platform = await server();
+    await run(platform, ["vault", "create"], PASSPHRASE, PASSPHRASE);
+    expect((await run(platform, ["vault", "lock"])).code).toBe(0);
+    const wrong = await run(platform, ["vault", "unlock"], "not the passphrase");
+    expect(wrong.code).toBe(1);
+    expect(wrong.text()).toBe("Wrong passphrase.");
+    const right = await run(platform, ["vault", "unlock"], PASSPHRASE);
+    expect(right.code).toBe(0);
+    expect(right.asked).toEqual(["hidden Passphrase"]);
+    expect(right.text()).toContain(NOTICE);
+    expect(right.text().includes(PASSPHRASE)).toBe(false);
+    expect(await platform.vault.list()).toEqual([]);
+  });
+
+  test.each([
+    ["differ", PASSPHRASE, `${PASSPHRASE}!`],
+    ["are too short", "elevenchars", "elevenchars"],
+  ])("passphrases that %s create nothing", async (_name, first, second) => {
+    const platform = await server();
+    const made = await run(platform, ["vault", "create"], first, second);
+    expect(made.code).toBe(1);
+    expect(made.text().includes(first)).toBe(false);
+    expect(await platform.vault.exists()).toBe(false);
+  });
+
+  test("lock without a vault doesn't claim to have locked anything", async () => {
+    const result = await run(await server(), ["vault", "lock"]);
+    expect(result.code).toBe(1);
+    expect(result.text()).toBe("There is no vault. Run: lempuyang vault create");
+  });
+
+  test("create twice, and unlock without a vault, return 1", async () => {
+    const platform = await server();
+    const early = await run(platform, ["vault", "unlock"], PASSPHRASE);
+    expect(early.code).toBe(1);
+    expect(early.asked).toEqual([]);
+    expect(early.text()).toContain("lempuyang vault create");
+    await run(platform, ["vault", "create"], PASSPHRASE, PASSPHRASE);
+    const again = await run(platform, ["vault", "create"], PASSPHRASE, PASSPHRASE);
+    expect(again.code).toBe(1);
+    expect(again.asked).toEqual([]);
+  });
+
+  test.each([
+    [["vault", "create", "extra"]],
+    [["vault", "unlock", "--account", "me"]],
+    [["vault", "destroy"]],
+    [["vault"]],
+  ])("wrong usage %j returns 2", async (args) => {
+    const platform = await server();
+    const result = await run(platform, args);
+    expect(result.code).toBe(2);
+    for (const command of ["create", "unlock", "lock"]) expect(result.text()).toContain(`lempuyang vault ${command}`);
+    expect(await platform.vault.exists()).toBe(false);
+  });
+
+  test.each(["create", "unlock", "lock"])("%s on a computer with its own keyring returns 1", async (command) => {
+    const script = scripted();
+    expect(await runCli(["vault", command], await testPlatform(), script.terminal)).toBe(1);
+    expect(script.text()).toBe("This computer's own keyring is used, so there is no vault.");
   });
 });

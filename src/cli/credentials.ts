@@ -3,7 +3,7 @@ import { AccountStore, listAccounts, serialize, type StoredCredentials } from ".
 import { parseSeed } from "../totp.js";
 import type { Terminal } from "./prompt.js";
 
-// Windows Credential Manager holds 2,560 bytes of UTF-16.
+// Windows Credential Manager holds 2,560 bytes of UTF-16. The same limit everywhere keeps credentials portable.
 const MAX_ENTRY_LENGTH = 1280;
 
 export async function setCredentials(store: AccountStore, terminal: Terminal): Promise<number> {
@@ -30,7 +30,7 @@ export async function setCredentials(store: AccountStore, terminal: Terminal): P
   }
   const credentials = { username, password, ...(totp && { totp }) };
   if (serialize(credentials).length > MAX_ENTRY_LENGTH) {
-    terminal.printError("These credentials are too long for Windows Credential Manager.");
+    terminal.printError("These credentials are too long for the keyring.");
     return 1;
   }
   // <dc new-user-new-session/>

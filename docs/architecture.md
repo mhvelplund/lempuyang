@@ -8,10 +8,11 @@
 |-------------------------------------|--------------------------|-------------------------------------------------------------------------------------|
 | Library `@mhvelplund/lempuyang`     | `src/index.ts`           | `createApi`, `ApiBase`, `replaySafe`, `cached`, `terminalPrompts`, errors and types |
 | Adapter `@mhvelplund/lempuyang/mcp` | `src/mcp/index.ts`       | `describeTools`, `serveMcp`, `mcpPrompts`                                           |
-| Command `lempuyang`                 | `src/cli/main.ts:runCli` | `credentials set`, `list`, `delete`                                                 |
+| Command `lempuyang`                 | `src/cli/main.ts:runCli` | `credentials set`, `list`, `delete`; `vault create`, `unlock`, `lock`               |
 | Demo                                | `examples/demo-site/`    | A fake invoice site and programs that use it                                        |
+| Second example                      | `examples/web-scraping-dev/` | A scraper for a public practice site, used by the live test                     |
 
-The package is `private`, version `0.0.0`, ESM, and needs Node 26 or later (`package.json`).
+The package is `private`, version `0.1.0`, ESM, and needs Node 26 or later (`package.json`).
 
 ## Boundaries
 
@@ -37,8 +38,8 @@ flowchart TD
   Platform[src/platform]
   subgraph outside [Outside the process]
     Chromium[Chromium]
-    Keyring[Windows Credential Manager]
-    Disk[Files under LOCALAPPDATA]
+    Keyring[System keyring]
+    Disk[Files in the data folder]
   end
 
   App --> Wrapper
@@ -63,7 +64,7 @@ Rules that the layout keeps:
 - **The core doesn't import `src/mcp/`.** A test checks that the main entry point loads neither the MCP SDK nor Zod
   (`test/mcp-tools.test.ts`).
 - **The adapter's only way into an API object is `src/scoped.ts:controlOf`**, a `WeakMap` filled by `createApiWith`.
-- **OS-dependent code sits behind `src/platform/index.ts:Platform`** (a `SecretStore` and a data folder).
+- **OS-dependent code sits behind `src/platform/index.ts:Platform`** (a `SecretStore`, a data folder and, on Linux, a `Vault`).
 - **One upward import:** `src/terminal-prompts.ts`, exported by the core, uses `question` from `src/cli/prompt.ts`.
 
 ## Module responsibilities
@@ -88,15 +89,19 @@ Rules that the layout keeps:
 | `src/store/account.ts`                | Keyring entry names, account folder, session file                                       |
 | `src/store/sealed-file.ts`            | AES-256-GCM file format and atomic writes                                               |
 | `src/store/result-cache.ts`           | `@cached` entries and invalidation                                                      |
-| `src/platform/windows.ts`             | `@napi-rs/keyring` and `%LOCALAPPDATA%`                                                 |
+| `src/platform/keyring.ts`             | `@napi-rs/keyring`: Credential Manager, or the Secret Service                           |
+| `src/platform/windows.ts`             | The Windows keyring and `%LOCALAPPDATA%`                                                |
+| `src/platform/linux.ts`               | Data and runtime folders; choosing between the vault and the keyring                    |
+| `src/store/vault.ts`                  | Secrets in encrypted files, opened with a passphrase                                    |
 | `src/errors.ts`                       | All public error classes                                                                |
 | `src/mcp/server.ts`                   | Tool registration, results, the approval hand-off                                       |
 | `src/mcp/answers.ts`                  | Every fixed sentence an assistant can receive                                           |
 
 ## Configuration flow
 
-There is no configuration file, and the only environment variable read is `LOCALAPPDATA`. Everything comes from the
-`CreateApiOptions` object (`src/create-api.ts`), and secrets from the keyring.
+There is no configuration file. The environment variables read are `LOCALAPPDATA` on Windows, and `XDG_DATA_HOME` and
+`XDG_RUNTIME_DIR` on Linux. Everything else comes from the `CreateApiOptions` object (`src/create-api.ts`), and secrets
+from the keyring or vault.
 
 | Option              | Default                                   | Used for                                                                         |
 |---------------------|-------------------------------------------|----------------------------------------------------------------------------------|
@@ -141,6 +146,8 @@ Framework timeouts that aren't options:
 - **Runtime dependency:** `@napi-rs/keyring`. **Peers:** `playwright`; optionally `@modelcontextprotocol/server` and
   `zod` for the adapter. The author's project therefore picks the Playwright version.
 - **Pinned tools:** Node, `dc` and `dc-typescript` in `mise.toml`; packages in `package-lock.json`.
+- **CI** (`.github/workflows/ci.yml`): lint and tests on Ubuntu and Windows for every pull request. The live test runs
+  only when the workflow is started by hand with `e2e`.
 - **License:** MIT.
 
 ## Layout
@@ -149,5 +156,7 @@ Framework timeouts that aren't options:
 src/                 framework (cli/, mcp/, pacing/, platform/, store/)
 test/                unit and browser tests, helpers.ts, fixtures/
 examples/demo-site/  fake site, its sample API and demo programs
+examples/web-scraping-dev/  scraper for a public practice site
+scripts/             a throwaway keyring for tests on Linux
 docs/                these pages; milestones/ holds the plans still to build
 ```

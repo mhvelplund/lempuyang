@@ -19,7 +19,8 @@ describe("demo", () => {
       await runDemo({ baseURL: site.url, platform, print: (line) => lines.push(line) });
       expect(lines).toEqual(expected);
     }
-  });
+    // Two whole demos, which take most of the usual limit while other files run browsers.
+  }, 120_000);
 
   test("says how to start a site that isn't running", async () => {
     const { site, platform } = await demoSetup();

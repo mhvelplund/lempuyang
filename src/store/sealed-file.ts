@@ -3,7 +3,9 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export type Binding = { site: string; account: string } & ({ kind: "session" } | { kind: "cache"; entry: string });
+export type Binding =
+  | ({ site: string; account: string } & ({ kind: "session" } | { kind: "cache"; entry: string }))
+  | { kind: "vault"; entry: string };
 
 const MAGIC = Buffer.from("LPYG");
 const VERSION = 1;
@@ -12,6 +14,7 @@ const TAG_END = 33;
 
 // <dc binding>
 const additionalData = (binding: Binding) => {
+  if (binding.kind === "vault") return Buffer.from(JSON.stringify([VERSION, binding.kind, binding.entry]));
   const { site, account, kind } = binding;
   const entry = binding.kind === "cache" ? [binding.entry] : [];
   return Buffer.from(JSON.stringify([VERSION, site, account, kind, ...entry]));
@@ -39,10 +42,10 @@ export function open(key: Buffer, binding: Binding, sealed: Buffer): Buffer | nu
 }
 
 export async function writeAtomic(file: string, data: Buffer): Promise<void> {
-  await mkdir(path.dirname(file), { recursive: true });
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    await writeFile(temporary, data);
+    await writeFile(temporary, data, { mode: 0o600 });
     for (let attempt = 0; ; attempt++) {
       try {
         return await rename(temporary, file);

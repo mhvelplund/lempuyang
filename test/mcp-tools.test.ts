@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { InvoiceApiImpl, type InvoiceApi } from "../examples/demo-site/invoice-api.js";
-import { LempuyangError } from "../src/errors.js";
+import { LempuyangError, SecretsLockedError } from "../src/errors.js";
 import { describeTools, type Tools } from "../src/mcp/describe-tools.js";
 import { mcpPrompts } from "../src/mcp/prompts.js";
 import { ToolHost } from "../src/mcp/server.js";
@@ -141,6 +141,26 @@ describe("errors and limits", () => {
       texts: ["The tool failed. The details are in this server's error output, for the user."],
     });
     expect(log.join("\n")).toContain("PAGE TEXT");
+  });
+
+  test("a locked vault says how to unlock it, and to keep the passphrase", async () => {
+    const locked = describeTools<InvoiceApi>()({
+      read: {
+        description: "Read.",
+        effect: "reads",
+        input: z.object({}),
+        call: async () => {
+          throw new SecretsLockedError();
+        },
+      },
+    });
+    const { call } = await served({}, locked);
+    expect(await call("read")).toMatchObject({
+      isError: true,
+      texts: [
+        "The stored credentials on this computer are locked. Ask the user to run this in a terminal: `lempuyang vault unlock`. Never ask for the passphrase. Then call the tool again.",
+      ],
+    });
   });
 
   test("a change that the site interrupts may have been made", async () => {

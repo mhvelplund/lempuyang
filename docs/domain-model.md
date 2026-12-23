@@ -59,7 +59,8 @@ classDiagram
   class SecretStore {
     <<interface>>
   }
-  class WindowsKeyring
+  class Keyring
+  class Vault
 
   ApiBase <|-- AuthorApi
   Wrapper ..> AuthorApi : new instance per call
@@ -74,7 +75,8 @@ classDiagram
   ResultCache --> AccountStore
   AccountStore --> Platform
   Platform *-- SecretStore
-  SecretStore <|.. WindowsKeyring
+  SecretStore <|.. Keyring
+  SecretStore <|.. Vault
 ```
 
 ```mermaid

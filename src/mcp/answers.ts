@@ -5,6 +5,7 @@ import {
   LoginFailedError,
   ManualSignInError,
   RateLimitedError,
+  SecretsLockedError,
   SessionExpiredError,
 } from "../errors.js";
 import { CallAbandonedError } from "../scoped.js";
@@ -50,6 +51,9 @@ export function failure(error: unknown, command: string): string {
     return `Ask the user to run \`${error.command}\` in a terminal. When they have, call sign_in.`;
   }
   if (error instanceof HumanActionRequiredError) return NEEDS[error.need];
+  if (error instanceof SecretsLockedError) {
+    return "The stored credentials on this computer are locked. Ask the user to run this in a terminal: `lempuyang vault unlock`. Never ask for the passphrase. Then call the tool again.";
+  }
   if (error instanceof CredentialsMissingError) {
     return `No credentials are stored for this website. ${run} Then call the tool again.`;
   }

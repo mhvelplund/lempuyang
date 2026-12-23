@@ -11,6 +11,12 @@ const quote = (argument: string) => (/^[\w.:-]+$/.test(argument) ? argument : `"
 export const credentialsCommand = (site: string, account: string) =>
   `lempuyang credentials set ${quote(site)} --account ${quote(account)}`;
 
+export class SecretsLockedError extends LempuyangError {
+  constructor() {
+    super("The secrets on this computer are locked. Run: lempuyang vault unlock");
+  }
+}
+
 export class CredentialsMissingError extends LempuyangError {
   constructor(site: string, account: string) {
     super(`No credentials for site "${site}", account "${account}". Run: ${credentialsCommand(site, account)}`);

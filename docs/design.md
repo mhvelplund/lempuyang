@@ -39,7 +39,7 @@ a visible browser, and in the end also while the user's own computer is off.
 
 - Replacing or wrapping Playwright's API.
 - Getting past CAPTCHAs, bot detection or checkpoints. The framework stops and asks for a human.
-- macOS support. Windows 11 comes first, and Linux arrives with the always-on host in milestone 7.
+- macOS support. Windows 11 and Linux are supported.
 - Use by other people. Lempuyang gives one person access to what their own accounts can already see. It isn't for bulk
   collection or republishing.
 - A general web API. Only MCP is offered over HTTP, for the user's own machines.
@@ -59,7 +59,7 @@ a visible browser, and in the end also while the user's own computer is off.
 
 | Milestones | Where the browser runs                                   | Who can use it                                 |
 |------------|----------------------------------------------------------|------------------------------------------------|
-| 1 to 4     | Inside the program that uses the API, on Windows         | That program, or one assistant                 |
+| 1 to 4     | Inside the program that uses the API, on Windows or Linux | That program, or one assistant                 |
 | 5 and 6    | In one background process on Windows, the *host process* | Any program on that computer                   |
 | 7          | In the host process on one always-on machine             | The user's other computers and servers as well |
 
@@ -438,7 +438,9 @@ code only.
 
 ## Credentials
 
-Credentials are kept in Windows Credential Manager through [`@napi-rs/keyring`].
+Credentials are kept through [`@napi-rs/keyring`]: in Windows Credential Manager, or on Linux in the Secret Service. A
+Linux machine without one, such as a server, has a vault of encrypted files that opens with a passphrase, typed once
+after each reboot. See [vault](state-and-integrations.md#vault).
 
 | Keyring service | Name                           | Content                                             |
 |-----------------|--------------------------------|-----------------------------------------------------|
@@ -453,6 +455,9 @@ They are managed from the command line. Secrets are typed at a hidden prompt and
 lempuyang credentials set <site> [--account <name>]
 lempuyang credentials list
 lempuyang credentials delete <site> [--account <name>]
+lempuyang vault create
+lempuyang vault unlock
+lempuyang vault lock
 ```
 
 `list` prints names only. `delete` also removes that account's key and encrypted files. `set` deletes the saved session
@@ -514,7 +519,7 @@ fallback.
 - **Missing key, damaged file or failed check:** discard the session and log in again.
 - **Keyring unavailable:** the call fails. Nothing is written.
 
-Files are stored in `%LOCALAPPDATA%\lempuyang\<id>\`, where `<id>` is the first 32 hexadecimal characters of the SHA-256
+Files are stored in `%LOCALAPPDATA%\lempuyang\<id>\`, or `~/.local/share/lempuyang/<id>/` on Linux, where `<id>` is the first 32 hexadecimal characters of the SHA-256
 of the JSON array `[site, account]`. Folder names therefore don't show account names. The session file is `session.bin`.
 
 A cached result is one file, `<cacheDir>\<id>\<method>\<entry>.bin`, where `cacheDir` is `cache` in the folder above
@@ -665,6 +670,18 @@ Each was tried with the versions pinned in `mise.toml` and `package-lock.json`.
   finish. After the server was killed hard, its Chromium processes were gone within 4 seconds.
 - **`describeTools()` types.** A wrong argument, a wrong method and a missing `effect` don't compile.
 
+## Checked on Linux
+
+Each was tried on Ubuntu 24.04, under WSL or in CI.
+
+- **Tests.** All pass in CI, including browsers, headed login under `xvfb-run` and MCP over stdio.
+- **Secret Service.** Set, get, list and delete work with GNOME Keyring, started by `scripts/with-secret-service.sh`.
+  Without a Secret Service the call fails and names `vault create`. A desktop's own keyring session hasn't been tried.
+- **Vault.** The runtime folder check accepts `/dev/shm` and refuses a folder on disk. After the distribution was
+  restarted (`wsl --terminate`), the key was gone, the entries were still there, and the demo worked after `vault unlock`.
+  A reboot of a physical server hasn't been tried.
+- **Tools.** `mise install` installs the Linux `dc` programs, and `dc lint` finds the delegate.
+
 ## Project layout
 
 ```text
@@ -702,14 +719,11 @@ node = "26.15.1"
 
 [tools."http:dc"]
 version = "1.5.0"
-url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-x86_64-pc-windows-msvc.exe"
-checksum = "sha256:ef486df5006f2b7b8be2c512b8cd6dfe622b17452f5555675ee224a933ead67f"
 bin = "dc"
+# url and checksum per platform: see mise.toml
 
 [tools."http:dc-typescript"]
 version = "1.5.0"
-url = "https://github.com/mhvelplund/directors-comment/releases/download/v1.5.0/dc-typescript-x86_64-pc-windows-msvc.exe"
-checksum = "sha256:36bb96a47dce2266426c900fa9855453c43370edacee568cbfb958802b1a6d67"
 bin = "dc-typescript"
 ```
 

@@ -4,10 +4,14 @@
 
 ## Startup
 
-`createApi()` picks the platform (`src/platform/index.ts:defaultPlatform`, which throws off Windows), then does the
+`createApi()` picks the platform (`src/platform/index.ts:defaultPlatform`, which throws on systems other than Windows and Linux), then does the
 checks and construction described under [configuration flow](architecture.md#configuration-flow). Nothing else happens
 until the first call: the keyring is read, then the browser launched (`src/session.ts:SessionManager.prepare`). The key
-is read first so that a broken keyring costs no login.
+is read first so that a broken keyring costs no login. A locked vault fails there too, with `SecretsLockedError`, and
+nothing is remembered, so the next call works after `lempuyang vault unlock`.
+
+On Linux every secret operation first checks whether a vault exists, and otherwise uses the Secret Service
+(`src/platform/linux.ts:linuxPlatform`).
 
 ## A call
 

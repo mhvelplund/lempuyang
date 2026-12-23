@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: Also run the live test against web-scraping.dev
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # Linux has no display or keyring of its own here: both are made for the run.
+      WRAP: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a dbus-run-session -- scripts/with-secret-service.sh' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus xvfb
+      - run: mise run setup
+      - if: runner.os == 'Linux'
+        run: npx playwright install-deps chromium
+      - run: mise run lint
+      - run: $WRAP mise run test
+      - if: inputs.e2e
+        run: $WRAP mise run test-e2e
