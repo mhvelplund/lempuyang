@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { bindInstance, type ApiBase } from "./api-base.js";
 import type { AuthenticateOptions, CreateApiOptions } from "./create-api.js";
-import { CredentialsMissingError, HumanActionRequiredError, LempuyangError, LoginFailedError } from "./errors.js";
+import { CredentialsMissingError, HumanActionRequiredError, LempuyangError, LoginFailedError, ManualSignInError } from "./errors.js";
 import {
   captureState,
   loginContext,
@@ -257,6 +257,9 @@ export class SessionManager {
   }
 
   private async login({ headed, timeoutMs }: AuthenticateOptions = {}): Promise<boolean> {
+    // <dc manual-sign-in/>
+    const { manualSignIn } = this.options;
+    if (manualSignIn !== undefined && !headed) throw new ManualSignInError(manualSignIn);
     const browser = this.browser!;
     const credentials = await this.account.getCredentials().catch((error: unknown) => {
       // The person can type them into the window.

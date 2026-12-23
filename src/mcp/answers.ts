@@ -3,6 +3,7 @@ import {
   CredentialsMissingError,
   HumanActionRequiredError,
   LoginFailedError,
+  ManualSignInError,
   RateLimitedError,
   SecretsLockedError,
   SessionExpiredError,
@@ -45,6 +46,10 @@ const NEEDS = {
 export function failure(error: unknown, command: string): string {
   const run = `Ask the user to run this in a terminal: \`${command}\`.`;
   if (error instanceof CallAbandonedError) return APPROVAL_PENDING;
+  // Before HumanActionRequiredError, which it is a kind of.
+  if (error instanceof ManualSignInError) {
+    return `Ask the user to run \`${error.command}\` in a terminal. When they have, call sign_in.`;
+  }
   if (error instanceof HumanActionRequiredError) return NEEDS[error.need];
   if (error instanceof SecretsLockedError) {
     return "The stored credentials on this computer are locked. Ask the user to run this in a terminal: `lempuyang vault unlock`. Never ask for the passphrase. Then call the tool again.";

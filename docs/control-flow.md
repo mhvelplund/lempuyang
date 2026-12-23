@@ -151,6 +151,10 @@ next step if the current one was used or has under 3 seconds left. A bare seed m
 
 `authenticate()` still submits no form if the site shows a signed-in page at the form's address.
 
+With `manualSignIn` set, `SessionManager.login()` throws `ManualSignInError` for every login without a window, before
+credentials are read or a page is opened. This covers calls, `authenticate()` and `signIn()`. Nothing is remembered, so
+the next call can use a session saved in the meantime.
+
 ### Visible login
 
 `authenticate({ headed: true })` (`src/visible-login.ts:performVisibleLogin`) is a fallback for development:

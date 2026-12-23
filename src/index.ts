@@ -13,6 +13,7 @@ export {
   HumanActionRequiredError,
   LempuyangError,
   LoginFailedError,
+  ManualSignInError,
   RateLimitedError,
   SecretsLockedError,
   SessionExpiredError,

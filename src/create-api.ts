@@ -25,6 +25,8 @@ export interface CreateApiOptions {
   minPageIntervalMs?: number;
   /** Where @cached results are kept. Default "cache" in the account's data folder. */
   cacheDir?: string;
+  /** The command the user runs to sign in. Set it to sign in only in a visible window. */
+  manualSignIn?: string;
   /** How to reach the user. Default none. */
   prompts?: HumanPrompts;
   /** Passed to Playwright. */
@@ -154,6 +156,7 @@ function validate(options: CreateApiOptions): void {
   if (!options.site) throw new LempuyangError("site can't be empty.");
   if (options.account === "") throw new LempuyangError("account can't be empty.");
   if (options.cacheDir === "") throw new LempuyangError("cacheDir can't be empty.");
+  if (options.manualSignIn === "") throw new LempuyangError("manualSignIn can't be empty.");
   if (!/^https?:$/.test(URL.parse(options.baseURL)?.protocol ?? "")) {
     throw new LempuyangError("baseURL must be an http or https URL.");
   }
