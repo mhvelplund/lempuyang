@@ -11,7 +11,7 @@ themselves, headlessly.
 - **No evasion.** It doesn't solve CAPTCHAs or disguise the browser. A site that refuses automated browsers isn't
   supported.
 - **Check each site's terms.** Paying for access doesn't always include automated use. That decision is yours.
-- **Windows 11 only** so far. Passkeys aren't supported.
+- **Windows 11 and Linux.** Passkeys aren't supported.
 
 See the [developer documentation](docs/index.md) and the [milestones](docs/milestones/README.md).
 
@@ -27,6 +27,69 @@ mise run build
 ```
 
 `mise trust` allows mise to read this folder's `mise.toml`.
+
+On Linux, install Chromium's system libraries too, which asks for your password:
+
+```text
+npx playwright install-deps chromium
+```
+
+On a Linux desktop, credentials go into the keyring you already have: any Secret Service, such as GNOME Keyring,
+KWallet or KeePassXC. A machine without a desktop has none, and needs a [vault](#linux-servers). Building lempuyang
+needs an x86-64 machine; the built package also runs on ARM.
+
+## Linux servers
+
+A server has no desktop keyring, so lempuyang keeps its secrets in a *vault*: encrypted files that open with a
+passphrase. Create it once, before storing any credentials:
+
+```text
+lempuyang vault create              # Asks for a passphrase of at least 12 characters
+lempuyang credentials set acme
+```
+
+**After each reboot,** log in, for example over SSH, and unlock it:
+
+```text
+lempuyang vault unlock
+```
+
+A program that runs while the vault is locked gets `SecretsLockedError`. It works on its next call after the unlock,
+without a restart. `lempuyang vault lock` locks it again at once.
+
+The unlocked key is held in memory, under `/run/user/<uid>/`. Linux removes that folder when you log out, unless the
+user *lingers*, so turn that on once:
+
+```text
+loginctl enable-linger
+```
+
+A lingering user's `systemctl --user` services also start at boot. For example, in
+`~/.config/systemd/user/invoices.service`:
+
+```ini
+[Unit]
+Description=Invoice tool
+
+[Service]
+ExecStart=/usr/bin/node /home/ann/invoices/server.js
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```text
+systemctl --user enable --now invoices
+```
+
+Know what the vault doesn't do:
+
+- **There is no way back from a forgotten passphrase.** Delete the `vault` folder in `~/.local/share/lempuyang/`, then
+  create a new vault and enter the credentials again.
+- **Memory can be written to swap.** Encrypt the server's swap, or use none.
+- **An unlocked vault can be read by other programs of the same user.** Run the tools as their own user.
+- **The vault replaces the keyring** of that user. Credentials stored in a desktop's keyring are no longer used.
 
 ## Demo
 
@@ -246,6 +309,8 @@ For Claude Desktop, add this to `%APPDATA%\Claude\claude_desktop_config.json`, a
 { "mcpServers": { "acme-invoices": { "command": "C:\\path\\to\\node.exe", "args": ["C:\\path\\to\\server.js"] } } }
 ```
 
+On Linux, use paths such as `/usr/bin/node`, and the file is `~/.config/Claude/claude_desktop_config.json`.
+
 Store the credentials first, in a terminal. The assistant can't read or change them.
 
 ### Signing in
@@ -286,15 +351,25 @@ using it. A popup's first load can't be delayed. Pacing covers one `createApi()`
 lempuyang credentials set <site> [--account <name>]
 lempuyang credentials list
 lempuyang credentials delete <site> [--account <name>]
+lempuyang vault create
+lempuyang vault unlock
+lempuyang vault lock
 ```
 
 In a clone, run these as `node dist/cli/main.js …`. Passwords are typed at a hidden prompt and never accepted as
 arguments.
 
-Credentials and one encryption key per account are kept in Windows Credential Manager. Sessions are stored encrypted in
-`%LOCALAPPDATA%\lempuyang\`. Only the target site's cookies and storage are saved, plus hosts named in `sessionHosts`.
-Other programs running as your Windows user can read the keyring, so this doesn't protect against malware in your own
-account. See [data at rest](docs/state-and-integrations.md#data-at-rest).
+Credentials and one encryption key per account are kept in the system's keyring (Windows Credential Manager, or the
+Secret Service on Linux), or in the [vault](#linux-servers). Sessions are stored encrypted in the data folder:
+
+| System  | Data folder                                                                          |
+|---------|--------------------------------------------------------------------------------------|
+| Windows | `%LOCALAPPDATA%\lempuyang\`                                                          |
+| Linux   | `~/.local/share/lempuyang/`, or `$XDG_DATA_HOME/lempuyang/` if that is an absolute path |
+
+Only the target site's cookies and storage are saved, plus hosts named in `sessionHosts`. Other programs running as
+your user can read the keyring, so this doesn't protect against malware in your own account. See
+[data at rest](docs/state-and-integrations.md#data-at-rest).
 
 ## Errors
 
@@ -302,6 +377,7 @@ All extend `LempuyangError`.
 
 | Error                                    | When                                                                     | What to do                                      |
 |------------------------------------------|--------------------------------------------------------------------------|-------------------------------------------------|
+| `SecretsLockedError`                     | The vault is locked                                                      | Run `lempuyang vault unlock`                    |
 | `CredentialsMissingError`                | No stored credentials                                                    | Run the command in the message                  |
 | `LoginFailedError`, `reason: "rejected"` | Still signed out after submitting                                        | Fix the credentials, then call `authenticate()` |
 | `LoginFailedError`, `reason: "error"`    | `login()` failed otherwise, such as a changed form                       | The next call tries again                       |
@@ -312,3 +388,15 @@ All extend `LempuyangError`.
 ## Development
 
 `mise run build`, `mise run test` and `mise run lint`. Tests use only the demo site.
+
+`mise run test-e2e` is the exception: it runs the scraper in
+[`examples/web-scraping-dev/`](examples/web-scraping-dev/product-api.ts) against
+[web-scraping.dev](https://web-scraping.dev/), a public practice site made for scrapers, with the account that site
+publishes. It stores two temporary accounts in your keyring and removes them. The scraper is also a second example of
+an API.
+
+On Linux, `mise run test` needs a Secret Service. Without a desktop session, use a temporary one:
+
+```text
+dbus-run-session -- scripts/with-secret-service.sh mise run test
+```

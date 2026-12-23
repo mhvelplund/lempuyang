@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Lempuyang is a TypeScript framework that puts a typed API in front of a website that has none: the author writes one
-class with Playwright, and login, saved sessions and re-login happen automatically. Windows 11 only so far.
+class with Playwright, and login, saved sessions and re-login happen automatically. Windows 11 and Linux.
 `docs/index.md` is the developer documentation; `README.md` is the user documentation.
 
 ## Commands
@@ -15,6 +15,7 @@ mise run setup     # npm ci, then install Chromium
 mise run build     # deletes dist/ and build/, then compiles both
 mise run test      # build, then all tests
 mise run lint      # type check, then dc lint on src, test and examples
+mise run test-e2e  # build, then the live test against web-scraping.dev
 ```
 
 Vitest runs the **compiled** tests in `build/test/`, so build after every edit before running one file:
@@ -43,7 +44,7 @@ public prototype methods below `ApiBase`, plus `authenticate`, `close` and `inva
 and remembers a rejected or missed login until `authenticate()`. Login runs in a temporary context (`login.ts`, or
 `visible-login.ts` when headed); `headless-login.ts` and `human.ts` handle two-factor steps. State is reduced to the
 target hosts (`site-state.ts`) and saved encrypted (`store/sealed-file.ts`), with the key and credentials in the keyring
-(`store/account.ts`). `pacing/` spaces page loads and turns 429/503 into `RateLimitedError`.
+or, on a Linux server, the vault (`store/account.ts`, `store/vault.ts`). `pacing/` spaces page loads and turns 429/503 into `RateLimitedError`.
 
 **MCP adapter.** `src/mcp/` is a separate entry point (`./mcp`) with optional peer dependencies; the core must not
 import it. It reaches into an API object only through `controlOf()` (`src/scoped.ts`), which lets a tool call be
@@ -66,7 +67,9 @@ A change is finished when `build`, `test` and `lint` pass, non-obvious decisions
 covers anything new a user can do, and the pages under `docs/` describe the new behaviour. `docs/design.md` is removed
 after the last milestone; until then keep it true to the code. Milestones are in `docs/milestones/`; milestones 1 to 4 are built.
 
-- Automated tests use only the demo site and made-up credentials. Never print a secret, including in a failed assertion.
+- Automated tests use only the demo site and made-up credentials. The one exception is `mise run test-e2e`, which uses
+  web-scraping.dev, a public practice site, with the account it publishes. Never print a secret, including in a failed
+  assertion.
 - Never commit a real site's name, personal details or real account data. Such notes go in `.ignore/`.
 - No CAPTCHA solving, browser disguise or other detection avoidance.
 - Pin versions in `mise.toml` and `package-lock.json`.

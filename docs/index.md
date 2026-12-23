@@ -8,8 +8,8 @@ Lempuyang is a TypeScript framework that puts a typed API in front of a website 
 class that extends `ApiBase` (`src/api-base.ts`), with a `login()`, an `isLoggedOut()` and ordinary Playwright scraping
 methods. `createApi()` (`src/create-api.ts:createApi`) returns a wrapper whose calls handle credentials, saved sessions,
 re-login, two-factor steps, pacing and result caching. A separate adapter (`src/mcp/`) offers the same object to an AI
-assistant as MCP tools. It runs on Windows only (`src/platform/index.ts:defaultPlatform`), and the browser runs inside
-the program that uses the API.
+assistant as MCP tools. It runs on Windows 11 and Linux (`src/platform/index.ts:defaultPlatform`), and the browser runs
+inside the program that uses the API.
 
 ## Mental model
 
@@ -33,7 +33,7 @@ Break one of these and the framework has failed at its purpose.
 | A login page is never returned as a successful result                                                                  | `src/call.ts:runCall`, `isLoggedOut()` after every method                                                      |
 | Credentials that `headlessLogin()` saw refused are not submitted again without `authenticate()` or a new `createApi()` | `src/session.ts:SessionManager` (`blocked`). See the [gap for custom `login()`](operations.md#account-lockout) |
 | A login shows at most one phone approval                                                                               | `src/human.ts:LoginHuman.requestApproval`                                                                      |
-| Sessions and cached results are only written encrypted, with a key kept in the keyring                                 | `src/store/sealed-file.ts`, `src/session.ts:SessionManager.persist`                                            |
+| Sessions and cached results are only written encrypted, with a key kept in the keyring or vault                        | `src/store/sealed-file.ts`, `src/session.ts:SessionManager.persist`                                            |
 | Only the target site's cookies and storage are saved                                                                   | `src/site-state.ts:keepSiteState`                                                                              |
 | Login errors leave the framework with credentials removed and no `cause`                                               | `src/login.ts:performLogin`                                                                                    |
 | Saving a session never fails a call                                                                                    | `src/session.ts:SessionManager.save`                                                                           |
@@ -82,7 +82,10 @@ mise run setup     # npm ci, then install Chromium
 mise run build     # deletes dist/ and build/, then compiles both
 mise run test      # build, then all tests
 mise run lint      # type check, then dc lint on src, test and examples
+mise run test-e2e  # build, then the live test against web-scraping.dev
 ```
+
+On Linux, `mise run test` needs a Secret Service: see [tests](operations.md#tests).
 
 ## How to read the tags
 
@@ -112,4 +115,3 @@ These need a human decision. None was changed while writing these pages.
 8. **Claude Desktop** has not been tried against the MCP adapter `[UNVERIFIED]`.
 9. **The reference project** of milestone 4 lives outside this repository, so its state and its rules can't be checked
    here `[UNVERIFIED]`.
-10. **No CI configuration** is in the repository. Is running the three tasks by hand enough?

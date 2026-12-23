@@ -55,7 +55,10 @@ Identical cached calls made at the same moment each load the page.
 
 ## Known limits
 
-- **Windows only.** Off Windows, `defaultPlatform` throws. Passkeys aren't supported.
+- **Windows and Linux only.** Elsewhere, `defaultPlatform` throws. Passkeys aren't supported.
+- **The vault can't protect what is in memory.** Swap can write the key to disk, other programs of the same user can read
+  an unlocked vault, and a forgotten passphrase can't be recovered.
+- **`dc` has no Linux ARM build,** so working on lempuyang needs x86-64. Using it doesn't.
 - **Google sign-in doesn't work.** Google refused this browser even in a visible window `[UNVERIFIED]`.
 - **Visible and headless differ.** A visible browser reports `Chrome` and the headless one `HeadlessChrome`, so a site
   that ties sessions to the user agent will refuse a session from a visible login `[UNVERIFIED]`.
@@ -82,19 +85,26 @@ temporary data folder, against `examples/demo-site/server.ts`; start from `test/
 | Call sequence, expiry, close | `calls`, `scoped`                                                           |
 | Login, two-factor, person    | `login`, `two-factor`, `human`, `visible-login`, `totp`, `terminal-prompts` |
 | Storage and secrets          | `account`, `sealed-file`, `site-state`, `data-protection`, `keyring`, `cli` |
+| Vault and platforms          | `vault`, `platform`                                                         |
 | Cache                        | `cached`, `result-cache`                                                    |
 | Pacing                       | `pacer`, `pacing`                                                           |
 | MCP                          | `mcp-tools`, `mcp-sign-in`, `mcp-stdio`                                     |
 | Demo                         | `demo-site`, `demo`, `demo-login`, `demo-mcp`                               |
 
 - `test/types.test.ts` holds `@ts-expect-error` checks that **only the build verifies**.
-- `test/keyring.test.ts` uses the **real** Windows keyring under a random service name and removes its entries.
+- `test/keyring.test.ts` uses the **real** system keyring under a random service name and removes its entries. On Linux
+  it fails without a Secret Service. `dbus-run-session -- scripts/with-secret-service.sh mise run test` makes a
+  temporary one.
+- Some tests run only on Linux (file modes, `defaultPlatform()` with a vault). The headed tests are skipped on Linux
+  without a `DISPLAY`; CI provides one with `xvfb-run`.
+- **The live test** (`test/e2e/`, `mise run test-e2e`) runs `examples/web-scraping-dev/` against web-scraping.dev with
+  the real keyring and data folder. It is never retried, and `mise run test` doesn't include it.
 - Visible-login tests run the window logic against a headless browser.
 - `test/visible-login.test.ts` has been seen to fail intermittently with `Timed out in waitUntil!`.
 
 Gaps found by reading the tests' names and searching them (not by coverage measurement):
 
-- No test of the real `createApi()` with `defaultPlatform()`, or of the refusal off Windows.
+- Only the live test uses the real `createApi()` with the real keyring. No test of the refusal on other systems.
 - No test with two processes, or two objects, sharing one account.
 - No test of a custom `login()` that submits and then fails.
 - No test of invalid `minPageIntervalMs`.
@@ -124,7 +134,8 @@ A change is finished when:
 
 Also:
 
-- Automated tests use only the demo site, never a real website, and made-up credentials.
+- Automated tests use only the demo site, never a real website, and made-up credentials. The one exception is
+  `mise run test-e2e`, which uses web-scraping.dev, a public practice site, with the account it publishes.
 - Never print a secret, including in a failed assertion.
 - Never commit a real site's name, personal details or real account data. Such notes go in `.ignore/`, which Git
   ignores.

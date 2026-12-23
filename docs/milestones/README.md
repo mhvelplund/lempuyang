@@ -36,7 +36,9 @@ While building:
 - **Check the risks first.** Each file lists assumptions that nobody has tested. If one is false, stop and update the
   milestone file before building on it.
 - **Stay in scope.** Put new ideas in a later milestone.
-- **Use only the demo site in automated tests,** never a real website.
+- **Use only the demo site in automated tests,** never a real website. The one exception is `mise run test-e2e`, which
+  uses web-scraping.dev, a public practice site, with the account it publishes. It is the one real site that may be
+  named.
 - **Use made-up credentials in tests.** Tests that touch the real Windows keyring use a unique service name and remove
   their entries even when they fail.
 - **Keep private things private.** Never commit the name of a real site, personal details, or data from a real account.
