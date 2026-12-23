@@ -39,10 +39,10 @@ export function open(key: Buffer, binding: Binding, sealed: Buffer): Buffer | nu
 }
 
 export async function writeAtomic(file: string, data: Buffer): Promise<void> {
-  await mkdir(path.dirname(file), { recursive: true });
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    await writeFile(temporary, data);
+    await writeFile(temporary, data, { mode: 0o600 });
     for (let attempt = 0; ; attempt++) {
       try {
         return await rename(temporary, file);

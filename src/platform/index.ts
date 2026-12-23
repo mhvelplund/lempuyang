@@ -1,4 +1,5 @@
 import { LempuyangError } from "../errors.js";
+import { linuxPlatform } from "./linux.js";
 import { windowsPlatform } from "./windows.js";
 
 export interface SecretStore {
@@ -15,8 +16,7 @@ export interface Platform {
 }
 
 export function defaultPlatform(): Platform {
-  if (process.platform !== "win32") {
-    throw new LempuyangError(`lempuyang supports only Windows 11 so far, not "${process.platform}".`);
-  }
-  return windowsPlatform("lempuyang");
+  if (process.platform === "win32") return windowsPlatform("lempuyang");
+  if (process.platform === "linux") return linuxPlatform("lempuyang");
+  throw new LempuyangError(`lempuyang supports only Windows 11 and Linux, not "${process.platform}".`);
 }

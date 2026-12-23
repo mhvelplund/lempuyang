@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, test } from "vitest";
-import { WindowsKeyring } from "../src/platform/windows.js";
+import { Keyring } from "../src/platform/keyring.js";
 
-const keyring = new WindowsKeyring(`lempuyang-test-${randomUUID()}`);
+const keyring = new Keyring(`lempuyang-test-${randomUUID()}`, "The system keyring isn't available");
 const names = ["credentials:demo:default", "key:demo:default"];
 
 afterEach(async () => {
   for (const name of names) await keyring.delete(name);
 });
 
-describe("Windows keyring", () => {
+describe("system keyring", () => {
   test("returns an entry with a 64-byte seed unchanged", async () => {
     const totp = { secret: "A".repeat(103), digits: 8, period: 300, algorithm: "SHA512" };
     const entry = JSON.stringify({ username: "someone@example.com", password: "p".repeat(64), totp });

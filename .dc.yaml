@@ -87,7 +87,19 @@ root: true
     Site and account names are lower-cased for the keyring entries, the folder and the additional data.
 
     **Why:** Windows Credential Manager ignores case in entry names. `Acme` and `acme` shared credentials and a key but
-    had separate folders, so a new user stored under one name left the other name's session in place.
+    had separate folders, so a new user stored under one name left the other name's session in place. The Secret
+    Service on Linux does tell case apart. Folding there too keeps both systems alike.
+"src/platform/keyring.ts":
+  secret-service-only: |
+    Every entry is pinned to the Secret Service. Windows ignores the option.
+
+    **Why:** unpinned, `@napi-rs/keyring` falls back on Linux to the kernel keyring when there is no Secret Service.
+    The kernel keyring is empty after a reboot, so credentials would seem to be stored and then be gone.
+
+    **Alternatives:** choosing the store once at start. Pinning each entry needs no state and fails with a clear error.
+
+    **Do not change if:** tempted to drop the option so that a server without a desktop "just works". The vault is the
+    store for such a machine.
 "src/site-state.ts":
   drop-other-sites: |
     Only cookies the target host or a `sessionHosts` entry would be sent, and storage of those hosts, are kept.
