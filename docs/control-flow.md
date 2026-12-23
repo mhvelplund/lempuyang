@@ -62,6 +62,8 @@ Points that the diagram compresses (`src/call.ts:runCall`):
 - **A fresh login counts as the check.** `Lease.freshLogin` is set when this call waited for a login.
 - **A `SessionExpiredError` for an unsafe method** carries the method's error as `cause`.
 - **A server error page isn't expiry** unless `isLoggedOut()` says so.
+- **A `HumanActionRequiredError` thrown by a method is just the method's error.** Only one thrown during a login is
+  remembered. If the page also shows signed out, a replay-safe method logs in and runs again.
 
 ## Getting a signed-in context
 
@@ -192,7 +194,8 @@ method that hangs also hangs `close()` `[INFERRED]`.
   Until then (60 s if the site named no time), calls wait if 30 s or less remain and otherwise fail at once.
 - **Never repeated,** even if `@replaySafe`, and during login it doesn't count as rejected credentials.
 - **`mayHavePartlyCompleted`** is `true` if a method that isn't replay-safe had started.
-- **Not paced:** images, background requests and `context.request`.
+- **Not paced:** images, background requests and `context.request`. A 429 to any of them isn't detected either, because
+  only navigations are watched.
 - **Scope:** one `createApi()` object. Two objects or two programs don't know about each other.
 
 Waiting for a turn counts toward the 60 s navigation timeout, so a very long queue can still time out. Pacing prevents

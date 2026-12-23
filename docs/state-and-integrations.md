@@ -164,7 +164,7 @@ All extend `LempuyangError` (`src/errors.ts`).
 | `CredentialsMissingError` | | No keyring entry | Message names the `credentials set` command |
 | `LoginFailedError` | `reason: "rejected"` | Still signed out after submitting | Remembered until `authenticate()` or a new `createApi()` |
 | `LoginFailedError` | `reason: "error"` | `login()` failed otherwise, such as a changed form or unreachable site | The next call tries again |
-| `HumanActionRequiredError` | `need: "approval" \| "code" \| "challenge"` | Nobody could be reached, or they declined or didn't answer | Remembered until `authenticate()` |
+| `HumanActionRequiredError` | `need: "approval" \| "code" \| "challenge"` | Nobody could be reached, or they declined or didn't answer | From a login: remembered until `authenticate()` or a new `createApi()` |
 | `SessionExpiredError` | `mayHavePartlyCompleted` | Signed out during an unsafe method, or again after a repeat | Next call logs in |
 | `RateLimitedError` | `retryAt`, `mayHavePartlyCompleted` | The site asked for fewer requests | No contact before `retryAt` |
 | `LempuyangError` | | Bad options or author rules, closed API, keyring unavailable, unreadable credentials | |
