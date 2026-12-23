@@ -46,6 +46,11 @@ describe("sealed file", () => {
     }
   });
 
+  test("still opens a session sealed before the vault existed", () => {
+    const sealed = Buffer.from("TFBZRwFEMJJLC21efpD0HkKfUvhmuT0RCa2q5dY5JwMZESfHe+btvRiQ48WgPapGUSiutTObMd0=", "base64");
+    expect(open(Buffer.alloc(32, 7), binding, sealed)?.toString()).toBe("sealed before the vault");
+  });
+
   test("writes atomically and leaves no temporary file", async () => {
     const { dataRoot } = await testPlatform();
     const file = path.join(dataRoot, "folder", "session.bin");

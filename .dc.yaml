@@ -14,6 +14,32 @@ root: true
 
     **Do not change if:** session files already exist. Any change to a session's array makes every saved session
     unreadable, which costs one login per account.
+
+    A vault file has no site or account, so its array holds only the kind and the file name, or the salt for the header.
+"src/store/vault.ts":
+  vault-file-per-secret: |
+    Each secret is its own encrypted file, named by an HMAC of the secret's name.
+
+    **Why:** two programs that write different secrets can't lose each other's change, so no lock is needed. The HMAC
+    keeps site and account names out of the folder, as for cache entries.
+
+    **Alternatives:** one file with every secret needs a lock between processes.
+  vault-key-in-memory: |
+    The key made from the passphrase is kept in a file under the runtime folder, which must be held in memory (tmpfs).
+
+    **Why:** other programs of the user need the key without being asked again, and it must be gone after a reboot.
+
+    **Alternatives:** the kernel's user keyring, whose persistent keys expire after a time without use. A key file on
+    disk would let a copy of the disk open the vault.
+
+    **Do not change if:** tempted to fall back to a folder on disk when there is no runtime folder.
+  vault-stale-key-is-locked: |
+    Every operation checks the key against the header, and a key that doesn't fit counts as locked.
+
+    **Why:** after the vault was deleted and made again, the old key would name files that don't exist, and "no such
+    file" would read as "no credentials stored".
+
+    **Do not change if:** tempted to cache the key or skip the check to save a file read.
 "src/store/result-cache.ts":
   cache-entry-names: |
     A cache entry's file name is an HMAC of its key text with the account's key.

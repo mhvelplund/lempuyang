@@ -14,6 +14,7 @@ export {
   LempuyangError,
   LoginFailedError,
   RateLimitedError,
+  SecretsLockedError,
   SessionExpiredError,
 } from "./errors.js";
 export type { Human, HumanPrompts, HumanRequest } from "./human.js";
