@@ -5,7 +5,7 @@
 **Goal:** Any lempuyang API method can keep its results with a `@cached()` decorator, so that a repeated question
 doesn't load the site again.
 
-**Spec:** This file, `docs/design.md` and `docs/milestones/04-reference-implementation.md`. The plan for the reference
+**Spec:** This file, `docs/design.md` and `docs/index.md`. The plan for the reference
 project is private, in `.ignore/reference-site/`.
 
 ## Choices
@@ -152,6 +152,6 @@ A call to a cached method goes: read → on a miss, `runCall()` → if the value
 
 - [ ] **README:** a "Caching" section with the decorator, `cacheDir`, `invalidate()`, the plain data rule, and that a cached result can be out of date. Add `invalidate` to the reserved names.
 - [ ] **`docs/design.md`:** public interface, author rules, step 0 in "What happens on a call", the reserved names, "Data at rest" (cache entries, and that files in a custom `cacheDir` stay behind, unreadable, after `credentials delete`), and known limits: no size limit, and parallel identical calls each load the page.
-- [ ] **`docs/milestones/04-reference-implementation.md`:** caching in scope, behavior and acceptance tests, in general words ("a listing", "a search").
+- [ ] **`docs/index.md`:** caching in scope, behavior and acceptance tests, in general words ("a listing", "a search").
 - [ ] Copy Part A, without naming the site, to `docs/superpowers/plans/2026-12-22-milestone-4-result-cache.md`. Put Part B in `.ignore/reference-site/plan.md`, and update `.ignore/reference-site/milestone-04.md`: package name, caching, and that lempuyang did change.
 - [ ] Search the diff for the site's name. Commit `docs: describe caching`.

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Lempuyang is a TypeScript framework that puts a typed API in front of a website that has none: the author writes one
 class with Playwright, and login, saved sessions and re-login happen automatically. Windows 11 only so far.
-`docs/design.md` defines every name and rule; `README.md` is the user documentation.
+`docs/index.md` is the developer documentation; `README.md` is the user documentation.
 
 ## Commands
 
@@ -63,8 +63,8 @@ there; `mise run lint` checks the two with `dc lint`.
 ## Rules
 
 A change is finished when `build`, `test` and `lint` pass, non-obvious decisions have a director's comment, the README
-covers anything new a user can do, and any difference from `docs/design.md` is written back into it. Milestones are in
-`docs/milestones/`; milestones 1 to 4 are built.
+covers anything new a user can do, and the pages under `docs/` describe the new behaviour. `docs/design.md` is removed
+after the last milestone; until then keep it true to the code. Milestones are in `docs/milestones/`; milestones 1 to 4 are built.
 
 - Automated tests use only the demo site and made-up credentials. Never print a secret, including in a failed assertion.
 - Never commit a real site's name, personal details or real account data. Such notes go in `.ignore/`.

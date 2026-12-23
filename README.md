@@ -13,7 +13,7 @@ themselves, headlessly.
 - **Check each site's terms.** Paying for access doesn't always include automated use. That decision is yours.
 - **Windows 11 only** so far. Passkeys aren't supported.
 
-See the [design](docs/design.md) and the [milestones](docs/milestones/README.md).
+See the [developer documentation](docs/index.md) and the [milestones](docs/milestones/README.md).
 
 ## Setup
 
@@ -61,11 +61,11 @@ Remove the demo's credentials and saved session with `node dist/cli/main.js cred
 Run `mise run build` first. Restart the demo site with one of the flags below, and run `mise run demo-login` in another
 terminal.
 
-| Start the site with | What happens |
-|---|---|
-| `mise run demo-site -- --totp` | Store the printed seed with `credentials set demo`. The invoices are listed and nothing is typed. |
-| `mise run demo-site -- --approval` | Open `http://127.0.0.1:4717/__phone`, which plays the phone, and press **Approve**. |
-| `mise run demo-site -- --sent-code` | The site prints a code, in place of an SMS. Type it when `demo-login` asks. |
+| Start the site with                 | What happens                                                                                                                                                   |
+|-------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `mise run demo-site -- --totp`      | Store the printed seed with `credentials set demo`. The invoices are listed and nothing is typed.                                                              |
+| `mise run demo-site -- --approval`  | Open `http://127.0.0.1:4717/__phone`, which plays the phone, and press **Approve**.                                                                            |
+| `mise run demo-site -- --sent-code` | The site prints a code, in place of an SMS. Type it when `demo-login` asks.                                                                                    |
 | `mise run demo-site -- --challenge` | `demo-login` stops with `HumanActionRequiredError`. Run `mise run demo-login -- --headed`, press the button in the window, and the next run is headless again. |
 
 ## Writing an API
@@ -148,8 +148,8 @@ await invoices.invalidate("getInvoices");             // One method's results
 await invoices.invalidate();                          // Everything
 ```
 
-- **A cached result can be out of date.** Without `maxAgeMs` it is kept until you invalidate it. Put the time it was read
-  into the result if the reader needs to know.
+- **A cached result can be out of date.** Without `maxAgeMs` it is kept until you invalidate it. Put the time it was
+  read into the result if the reader needs to know.
 - **A cached method must also be `@replaySafe`,** because a cached call doesn't run it. `createApi()` throws otherwise.
 - **A hit does nothing else:** no browser, no login and no page load.
 - **Arguments must be plain data:** strings, finite numbers, booleans, `null`, `undefined`, arrays and plain objects.
@@ -175,9 +175,9 @@ await this.headlessLogin(page, credentials, {
 ```
 
 - **Authenticator codes** are made from a stored TOTP seed. `credentials set` asks for it, as a Base32 seed or an
-  `otpauth://` link; press Enter to skip. When the username is unchanged, Enter keeps the stored seed and `-` removes it.
-  `login()` gets `credentials.totp()`, never the seed. **A seed stored beside the password weakens two-factor login:**
-  anyone who gets the keyring gets both factors.
+  `otpauth://` link; press Enter to skip. When the username is unchanged, Enter keeps the stored seed and `-` removes
+  it. `login()` gets `credentials.totp()`, never the seed. **A seed stored beside the password weakens two-factor
+  login:** anyone who gets the keyring gets both factors.
 - **Phone approvals and codes by message** need a way to reach you. Pass `prompts` to `createApi()`, such as
   `prompts: terminalPrompts()`. A login shows at most one approval.
 - **Challenges** need a person at a browser. For development, `await invoices.authenticate({ headed: true })` opens a
@@ -266,16 +266,16 @@ run the line it prints for Claude Code:
 mise run demo-mcp-setup
 ```
 
-Ask: *Which of my invoices is the largest, and what is it for?* Restart the site with
-`mise run demo-site -- --approval` to see the approval. Then ask to change an invoice. No such tool is offered, but an
-assistant that can run commands may write its own script with your stored credentials instead, so decline that. Remove
-the server with `claude mcp remove demo-invoices`.
+Ask: *Which of my invoices is the largest, and what is it for?* Restart the site with `mise run demo-site -- --approval`
+to see the approval. Then ask to change an invoice. No such tool is offered, but an assistant that can run commands may
+write its own script with your stored credentials instead, so decline that. Remove the server with
+`claude mcp remove demo-invoices`.
 
 ## Pacing
 
 Page loads start at least a second apart (`minPageIntervalMs`), across parallel calls and including login. If the site
-answers 429, or 503 with `Retry-After`, the call ends with `RateLimitedError` and isn't repeated. Until the time the site
-gave, or 60 seconds, later calls wait if 30 seconds or less remain and otherwise fail.
+answers 429, or 503 with `Retry-After`, the call ends with `RateLimitedError` and isn't repeated. Until the time the
+site gave, or 60 seconds, later calls wait if 30 seconds or less remain and otherwise fail.
 
 Images and background requests aren't paced. Neither is `context.request`, so call `await this.waitForTurn()` before
 using it. A popup's first load can't be delayed. Pacing covers one `createApi()` object, not separate programs.
@@ -294,20 +294,20 @@ arguments.
 Credentials and one encryption key per account are kept in Windows Credential Manager. Sessions are stored encrypted in
 `%LOCALAPPDATA%\lempuyang\`. Only the target site's cookies and storage are saved, plus hosts named in `sessionHosts`.
 Other programs running as your Windows user can read the keyring, so this doesn't protect against malware in your own
-account. See [data at rest](docs/design.md#data-at-rest).
+account. See [data at rest](docs/state-and-integrations.md#data-at-rest).
 
 ## Errors
 
 All extend `LempuyangError`.
 
-| Error | When | What to do |
-|---|---|---|
-| `CredentialsMissingError` | No stored credentials | Run the command in the message |
-| `LoginFailedError`, `reason: "rejected"` | Still signed out after submitting | Fix the credentials, then call `authenticate()` |
-| `LoginFailedError`, `reason: "error"` | `login()` failed otherwise, such as a changed form | The next call tries again |
-| `HumanActionRequiredError` | A person is needed and didn't, or couldn't, answer. `need` says for what | Call `authenticate()` when you're ready |
-| `SessionExpiredError` | Signed out during a call that can't be repeated | Check `mayHavePartlyCompleted` before retrying |
-| `RateLimitedError` | The site asked for fewer requests | Wait until `retryAt` |
+| Error                                    | When                                                                     | What to do                                      |
+|------------------------------------------|--------------------------------------------------------------------------|-------------------------------------------------|
+| `CredentialsMissingError`                | No stored credentials                                                    | Run the command in the message                  |
+| `LoginFailedError`, `reason: "rejected"` | Still signed out after submitting                                        | Fix the credentials, then call `authenticate()` |
+| `LoginFailedError`, `reason: "error"`    | `login()` failed otherwise, such as a changed form                       | The next call tries again                       |
+| `HumanActionRequiredError`               | A person is needed and didn't, or couldn't, answer. `need` says for what | Call `authenticate()` when you're ready         |
+| `SessionExpiredError`                    | Signed out during a call that can't be repeated                          | Check `mayHavePartlyCompleted` before retrying  |
+| `RateLimitedError`                       | The site asked for fewer requests                                        | Wait until `retryAt`                            |
 
 ## Development
 

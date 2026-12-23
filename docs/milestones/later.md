@@ -11,4 +11,4 @@ headless sessions.
 
 ## Saving `sessionStorage`
 
-Needed only for a site that keeps its login there. See [Known limits](../design.md#known-limits).
+Needed only for a site that keeps its login there. See [Known limits](../operations.md#known-limits).

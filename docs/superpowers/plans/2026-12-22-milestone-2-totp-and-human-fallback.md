@@ -8,7 +8,7 @@
 
 **Tech Stack:** As in milestone 1. No new dependencies.
 
-**Spec:** `docs/milestones/02-totp-and-human-fallback.md` and `docs/design.md`. Read both. `docs/milestones/README.md` has the finishing rules.
+**Spec:** `docs/index.md` and `docs/design.md`. Read both. `docs/milestones/README.md` has the finishing rules.
 
 ## Risks, checked while planning
 
@@ -311,7 +311,7 @@ Behavior, beyond the spec's five steps:
 
 ### Task 7: Demo, documents and final check
 
-**Files:** Create `examples/demo-site/demo-login.ts`, `test/demo-login.test.ts`. Modify `mise.toml`, `README.md`, `docs/design.md`, `docs/milestones/02-totp-and-human-fallback.md`.
+**Files:** Create `examples/demo-site/demo-login.ts`, `test/demo-login.test.ts`. Modify `mise.toml`, `README.md`, `docs/design.md`, `docs/index.md`.
 
 **Produces:** `runDemoLogin(options: DemoOptions & { prompts: HumanPrompts; headed: boolean }): Promise<number>`, the exit code. Site `demo`, port 4717 when run directly. mise task `demo-login`.
 
