@@ -65,3 +65,13 @@ export class HumanActionRequiredError extends LempuyangError {
     this.need = need;
   }
 }
+
+/** A sign-in is wanted, and only the user may start one, with `command`. */
+export class ManualSignInError extends HumanActionRequiredError {
+  readonly command: string;
+
+  constructor(command: string) {
+    super("challenge", `Signing in is done by hand. Run: ${command}`);
+    this.command = command;
+  }
+}

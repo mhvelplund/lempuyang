@@ -154,6 +154,13 @@ root: true
 
     **Do not change if:** tempted to check only on errors.
 "src/session.ts":
+  manual-sign-in: |
+    With `manualSignIn`, a login without a window fails before credentials are read or a page is opened.
+
+    **Why:** some sites' sign-in is too complex to automate safely, and a wrong attempt can get the account restricted.
+    No refusal is remembered, so the next call can use a session that the user has since saved.
+
+    **Do not change if:** tempted to try headlessly first and fall back to asking.
   sign-in-reads-saved-first: |
     `signIn()` tries the saved session before logging in, and keeps an earlier block until it knows it may try.
 

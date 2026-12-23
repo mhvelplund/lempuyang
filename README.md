@@ -184,6 +184,14 @@ await this.headlessLogin(page, credentials, {
   visible window, and works without stored credentials. If `login()` fails there, a warning says why. An ordinary call
   never opens one.
 
+### Signing in by hand only
+
+When a site's sign-in is too complex to automate safely, set `manualSignIn` to the command your user runs to sign in,
+such as `manualSignIn: "npm run sign-in"`. Nothing then signs in without a window: a call that needs it ends with
+`ManualSignInError`, which names the command, and no page is opened for the sign-in. The command should call
+`authenticate({ headed: true })`, which still runs `login()` first if credentials are stored. Later calls, including
+those of a program that is already running, use the session it saves. Stored credentials are then optional.
+
 A login that needs steps of its own can use `this.human.waitForApproval()` and `this.human.askForCode()`, inside
 `login()` only.
 
@@ -253,7 +261,8 @@ Store the credentials first, in a terminal. The assistant can't read or change t
 No tool opens a window. When the site wants an approval on your phone, the assistant says so: approve it, and tell the
 assistant to continue. After a refused or missed sign-in, nothing tries again until the assistant calls the built-in
 `sign_in` tool, which it is told to ask you about first. `sign_in` uses a session that another program has saved, if
-there is one. A site that needs a code by message, or has a challenge, needs a sign-in from your own script.
+there is one. A site that needs a code by message, or has a challenge, needs a sign-in from your own script. With
+[`manualSignIn`](#signing-in-by-hand-only), the assistant asks you to run your command, then calls `sign_in`.
 
 **Connect one program at a time.** Each starts its own server, and two could sign in at once.
 
@@ -306,6 +315,7 @@ All extend `LempuyangError`.
 | `LoginFailedError`, `reason: "rejected"` | Still signed out after submitting                                        | Fix the credentials, then call `authenticate()` |
 | `LoginFailedError`, `reason: "error"`    | `login()` failed otherwise, such as a changed form                       | The next call tries again                       |
 | `HumanActionRequiredError`               | A person is needed and didn't, or couldn't, answer. `need` says for what | Call `authenticate()` when you're ready         |
+| `ManualSignInError`                      | A sign-in is needed and `manualSignIn` is set. A kind of the one above   | Run the command in the message                  |
 | `SessionExpiredError`                    | Signed out during a call that can't be repeated                          | Check `mayHavePartlyCompleted` before retrying  |
 | `RateLimitedError`                       | The site asked for fewer requests                                        | Wait until `retryAt`                            |
 

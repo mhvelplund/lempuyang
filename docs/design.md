@@ -218,6 +218,7 @@ interface CreateApiOptions {
   startPath?: string;           // Default "/". Must need a login.
   sessionHosts?: string[];      // Other hosts whose login data to keep. Default none.
   minPageIntervalMs?: number;   // Default 1000. Time between page loads.
+  manualSignIn?: string;        // Command the user runs to sign in. No login without a window.
   prompts?: HumanPrompts;       // How to reach the user. Default none.
   launch?: LaunchOptions;       // Passed to Playwright
   context?: Omit<BrowserContextOptions, "storageState" | "baseURL">;
@@ -578,6 +579,7 @@ All extend `LempuyangError`.
 | `LoginFailedError`, `reason: "error"`    | `login()` failed for another reason, such as a changed form                         | The next call may try again                                                       |
 | `RateLimitedError`                       | The site asked for fewer requests                                                   | Has `retryAt` and `mayHavePartlyCompleted`. Doesn't contact the site before then. |
 | `HumanActionRequiredError`               | A person is needed and couldn't be reached, declined, or didn't answer in time      | Doesn't try again until `authenticate()` is called or a new `createApi()` is made |
+| `ManualSignInError`                      | A login without a window is needed and `manualSignIn` is set                        | Names the command. Opens no login page                                            |
 | `AccountInUseError` (milestone 5)        | Another process is using this account's browser session                             | Says to use the host process                                                      |
 | `SessionExpiredError`                    | Signed out during a call that can't be repeated, or signed out again after a repeat | Has `mayHavePartlyCompleted`                                                      |
 

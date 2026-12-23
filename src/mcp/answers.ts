@@ -3,6 +3,7 @@ import {
   CredentialsMissingError,
   HumanActionRequiredError,
   LoginFailedError,
+  ManualSignInError,
   RateLimitedError,
   SessionExpiredError,
 } from "../errors.js";
@@ -44,6 +45,10 @@ const NEEDS = {
 export function failure(error: unknown, command: string): string {
   const run = `Ask the user to run this in a terminal: \`${command}\`.`;
   if (error instanceof CallAbandonedError) return APPROVAL_PENDING;
+  // Before HumanActionRequiredError, which it is a kind of.
+  if (error instanceof ManualSignInError) {
+    return `Ask the user to run \`${error.command}\` in a terminal. When they have, call sign_in.`;
+  }
   if (error instanceof HumanActionRequiredError) return NEEDS[error.need];
   if (error instanceof CredentialsMissingError) {
     return `No credentials are stored for this website. ${run} Then call the tool again.`;
