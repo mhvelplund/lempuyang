@@ -670,10 +670,12 @@ Each was tried with the versions pinned in `mise.toml` and `package-lock.json`.
 
 ## Checked on Linux
 
-Each was tried on Ubuntu 24.04 under WSL.
+Each was tried on Ubuntu 24.04, under WSL or in CI.
 
-- **Tests.** The tests that need no Secret Service pass, including browsers, headed login under WSLg and MCP over stdio.
-- **Vault.** The runtime folder check accepts `/dev/shm` and refuses a folder on disk.
+- **Tests.** All pass in CI, including browsers, headed login under `xvfb-run` and MCP over stdio.
+- **Secret Service.** Set, get, list and delete work with GNOME Keyring, started by `scripts/with-secret-service.sh`.
+  Without a Secret Service the call fails and names `vault create`. A desktop's own keyring session hasn't been tried.
+- **Vault.** The runtime folder check accepts `/dev/shm` and refuses a folder on disk. A real restart hasn't been tried.
 - **Tools.** `mise install` installs the Linux `dc` programs, and `dc lint` finds the delegate.
 
 ## Project layout
