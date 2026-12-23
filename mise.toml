@@ -51,3 +51,7 @@ run = "node build/examples/demo-site/demo-login.js"
 [tasks.demo-mcp-setup]
 depends = ["build"]
 run = "node build/examples/demo-site/demo-mcp-setup.js"
+
+[tasks.test-e2e]
+depends = ["build"]
+run = "npx vitest run --config vitest.e2e.config.ts"

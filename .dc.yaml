@@ -68,6 +68,16 @@ root: true
 
     **Alternatives:** storing the username inside the session file and comparing on load. That reads the credentials on
     every start.
+"examples/web-scraping-dev/product-api.ts":
+  signed-out-by-login-link: |
+    Signed out means that the menu shows its login link.
+
+    **Why:** the page for an unknown product has no menu. "No logout link" would read it as signed out, log in for
+    nothing and end in `SessionExpiredError`.
+
+    A refused login has no menu either. The framework's check of `startPath` then reports the credentials as rejected.
+
+    **Do not change if:** tempted to test for the logout link instead.
 "src/create-api.ts":
   no-then: |
     `then` is never exposed on the wrapper, even if an implementation defines a method with that name.
