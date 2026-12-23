@@ -48,7 +48,6 @@ export class Vault implements SecretStore {
   ) {
     this.folder = path.join(dataRoot, "vault");
     this.headerFile = path.join(this.folder, "header.bin");
-    // <dc vault-key-in-memory/>
     this.keyFile = path.join(runtime.path, "vault.key");
   }
 

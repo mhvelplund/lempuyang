@@ -24,6 +24,14 @@ root: true
     keeps site and account names out of the folder, as for cache entries.
 
     **Alternatives:** one file with every secret needs a lock between processes.
+  vault-stale-key-is-locked: |
+    Every operation checks the key against the header, and a key that doesn't fit counts as locked.
+
+    **Why:** after the vault was deleted and made again, the old key would name files that don't exist, and "no such
+    file" would read as "no credentials stored".
+
+    **Do not change if:** tempted to cache the key or skip the check to save a file read.
+"src/platform/linux.ts":
   vault-key-in-memory: |
     The key made from the passphrase is kept in a file under the runtime folder, which must be held in memory (tmpfs).
 
@@ -33,13 +41,6 @@ root: true
     disk would let a copy of the disk open the vault.
 
     **Do not change if:** tempted to fall back to a folder on disk when there is no runtime folder.
-  vault-stale-key-is-locked: |
-    Every operation checks the key against the header, and a key that doesn't fit counts as locked.
-
-    **Why:** after the vault was deleted and made again, the old key would name files that don't exist, and "no such
-    file" would read as "no credentials stored".
-
-    **Do not change if:** tempted to cache the key or skip the check to save a file read.
 "src/store/result-cache.ts":
   cache-entry-names: |
     A cache entry's file name is an HMAC of its key text with the account's key.
