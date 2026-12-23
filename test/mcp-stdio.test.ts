@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -49,9 +49,27 @@ function start(siteURL: string, dataRoot: string, scenario = "plain", marker?: s
 
 /** Browser processes that were started with `marker`. */
 async function browsers(marker: string): Promise<number> {
+  if (process.platform === "linux") return linuxBrowsers(marker);
   const script = `@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${marker}*' -and $_.Name -like 'chrom*' }).Count`;
   const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-Command", script]);
   return Number(stdout);
+}
+
+async function linuxBrowsers(marker: string): Promise<number> {
+  const found = await Promise.all(
+    (await readdir("/proc"))
+      .filter((name) => /^\d+$/.test(name))
+      .map(async (pid) => {
+        try {
+          const program = await readFile(`/proc/${pid}/comm`, "utf8");
+          return program.startsWith("chrom") && (await readFile(`/proc/${pid}/cmdline`, "utf8")).includes(marker);
+        } catch {
+          // The process ended while it was being read.
+          return false;
+        }
+      }),
+  );
+  return found.filter(Boolean).length;
 }
 
 describe("over standard input and output", () => {
