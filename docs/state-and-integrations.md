@@ -4,22 +4,22 @@
 
 There is no database and no queue. State lives in Windows Credential Manager, in encrypted files, and in memory.
 
-| Integration | Through | What goes there |
-|---|---|---|
-| Target site | Chromium | Page loads and whatever the pages request. The framework contacts no other service. |
-| Windows Credential Manager | `@napi-rs/keyring`, `src/platform/windows.ts` | Credentials and one key per account |
-| Local files | `node:fs` | Encrypted sessions and cached results |
-| AI assistant | MCP over stdin and stdout | Tool results, which leave the computer |
-| Terminal | `stderr` and `stdin` | Prompts and process warnings |
+| Integration                | Through                                       | What goes there                                                                     |
+|----------------------------|-----------------------------------------------|-------------------------------------------------------------------------------------|
+| Target site                | Chromium                                      | Page loads and whatever the pages request. The framework contacts no other service. |
+| Windows Credential Manager | `@napi-rs/keyring`, `src/platform/windows.ts` | Credentials and one key per account                                                 |
+| Local files                | `node:fs`                                     | Encrypted sessions and cached results                                               |
+| AI assistant               | MCP over stdin and stdout                     | Tool results, which leave the computer                                              |
+| Terminal                   | `stderr` and `stdin`                          | Prompts and process warnings                                                        |
 
 ## Keyring entries
 
 Service `lempuyang` (`src/store/account.ts`):
 
-| Name | Content |
-|---|---|
+| Name                           | Content                                                           |
+|--------------------------------|-------------------------------------------------------------------|
 | `credentials:<site>:<account>` | JSON with `username`, `password` and an optional parsed TOTP seed |
-| `key:<site>:<account>` | A random 32-byte key, base64 |
+| `key:<site>:<account>`         | A random 32-byte key, base64                                      |
 
 `<site>` and `<account>` are lower-cased and passed through `encodeURIComponent`. An entry holds at most 1,280 UTF-16
 code units `[UNVERIFIED]`, and `credentials set` refuses longer credentials. If the keyring is unavailable, the call
@@ -38,9 +38,9 @@ fails and nothing is written.
 
 Folder and file names don't show account names, methods or arguments.
 
-**File format** (`src/store/sealed-file.ts`): `LPYG`, one version byte, a 12-byte nonce (new for every write), a
-16-byte tag, then AES-256-GCM content. The additional data is `[version, site, account, kind]`, plus the entry name for
-cache files, so a file moved to another account, kind or entry doesn't open.
+**File format** (`src/store/sealed-file.ts`): `LPYG`, one version byte, a 12-byte nonce (new for every write), a 16-byte
+tag, then AES-256-GCM content. The additional data is `[version, site, account, kind]`, plus the entry name for cache
+files, so a file moved to another account, kind or entry doesn't open.
 
 **Writes** go to a temporary file in the same folder, then rename, retrying up to five times when Windows reports the
 file busy.
@@ -58,13 +58,13 @@ is a miss.
 So a missing `sessionHosts` entry shows up at once, not after a restart. The cost: a login through another service
 starts from the beginning each time.
 
-| Event | Effect on the saved session |
-|---|---|
-| Successful login | Written |
-| Successful call that is still signed in | Written again (`SessionManager.save`) |
-| `credentials set` with a changed username | Session file and key deleted |
-| `credentials delete` | Both entries and the account folder deleted |
-| Key in the keyring no longer matches the one in memory | Not written |
+| Event                                                  | Effect on the saved session                 |
+|--------------------------------------------------------|---------------------------------------------|
+| Successful login                                       | Written                                     |
+| Successful call that is still signed in                | Written again (`SessionManager.save`)       |
+| `credentials set` with a changed username              | Session file and key deleted                |
+| `credentials delete`                                   | Both entries and the account folder deleted |
+| Key in the keyring no longer matches the one in memory | Not written                                 |
 
 Saving is queued, and a failure only emits a process warning with the error code.
 
@@ -83,8 +83,7 @@ Saving is queued, and a failure only emits a process warning with the error code
 - **Stored** only after a call that passed `isLoggedOut()`, not `null` or `undefined`, only if nothing was invalidated
   meanwhile, and only while the producing session's key is still the stored one. A failed write emits a warning and the
   result is still returned.
-- **Expiry:** `maxAgeMs` is checked on read, which deletes the old file. Without it, entries live until
-  `invalidate()`.
+- **Expiry:** `maxAgeMs` is checked on read, which deletes the old file. Without it, entries live until `invalidate()`.
 - **`invalidate()`** removes all, one method's, or one entry, for this account only.
 - **No size limit.** Entries nobody asks for stay.
 - **Left behind:** after a username change old entries remain but can't be decrypted; files in a custom `cacheDir` also
@@ -120,53 +119,54 @@ In a clone, run it as `node dist/cli/main.js …`.
 
 `src/mcp/server.ts:ToolHost`, served by `src/mcp/serve.ts:serveMcp`.
 
-| Aspect | Behavior |
-|---|---|
-| Transport | stdin and stdout. Other writes to `process.stdout` are sent to `stderr` while serving. |
-| Required | The API was made with `prompts: mcpPrompts()` |
-| Tools offered | `effect: "reads"` always; anything else only with `allowChanges: true` |
-| Built-in tool | `sign_in`, a reserved name |
-| Success | A note that the data comes from a website, then the value as JSON, as text blocks. `undefined` gives `Done.` |
-| Size | Over `maxResultChars` (default 40,000) is an error, never a cut result |
-| Failure | A fixed sentence from `src/mcp/answers.ts`. The real error, with stack, goes to `stderr`. |
-| Changes | A failed or unreturnable change says it was, or may have been, made |
-| Approval message from `login()` | Logged, not passed to the assistant |
-| Codes | Never requested through the assistant |
-| Stop | On end of input: abandon waiting calls, refuse approvals, finish running calls, close the browser |
+| Aspect                          | Behavior                                                                                                     |
+|---------------------------------|--------------------------------------------------------------------------------------------------------------|
+| Transport                       | stdin and stdout. Other writes to `process.stdout` are sent to `stderr` while serving.                       |
+| Required                        | The API was made with `prompts: mcpPrompts()`                                                                |
+| Tools offered                   | `effect: "reads"` always; anything else only with `allowChanges: true`                                       |
+| Built-in tool                   | `sign_in`, a reserved name                                                                                   |
+| Success                         | A note that the data comes from a website, then the value as JSON, as text blocks. `undefined` gives `Done.` |
+| Size                            | Over `maxResultChars` (default 40,000) is an error, never a cut result                                       |
+| Failure                         | A fixed sentence from `src/mcp/answers.ts`. The real error, with stack, goes to `stderr`.                    |
+| Changes                         | A failed or unreturnable change says it was, or may have been, made                                          |
+| Approval message from `login()` | Logged, not passed to the assistant                                                                          |
+| Codes                           | Never requested through the assistant                                                                        |
+| Stop                            | On end of input: abandon waiting calls, refuse approvals, finish running calls, close the browser            |
 
 The website note reduces the risk that page text steers the assistant; it doesn't remove it. No tool can read or change
 credentials, but the assistant's other tools are outside Lempuyang's control.
 
-Connecting Claude Code and Claude Desktop is described in the [README](../README.md#connecting-claude-code-and-claude-desktop).
+Connecting Claude Code and Claude Desktop is described in the
+[README](../README.md#connecting-claude-code-and-claude-desktop).
 
 ## Environment variables
 
-| Variable | Read by | Use |
-|---|---|---|
+| Variable       | Read by                                   | Use                               |
+|----------------|-------------------------------------------|-----------------------------------|
 | `LOCALAPPDATA` | `src/platform/windows.ts:windowsPlatform` | Data folder. Missing is an error. |
 
 Playwright and Chromium may read their own `[UNVERIFIED]`.
 
 ## Process warnings
 
-| Message starts with | Meaning |
-|---|---|
-| `lempuyang couldn't save the session` | The call succeeded; the next process may need to log in |
-| `lempuyang couldn't cache a result` | The result was returned but not stored |
-| `lempuyang: login() failed, so finish it in the window` | Visible login only, with secrets removed |
+| Message starts with                                     | Meaning                                                 |
+|---------------------------------------------------------|---------------------------------------------------------|
+| `lempuyang couldn't save the session`                   | The call succeeded; the next process may need to log in |
+| `lempuyang couldn't cache a result`                     | The result was returned but not stored                  |
+| `lempuyang: login() failed, so finish it in the window` | Visible login only, with secrets removed                |
 
 ## Errors
 
 All extend `LempuyangError` (`src/errors.ts`).
 
-| Error | Fields | When | What happens next |
-|---|---|---|---|
-| `CredentialsMissingError` | | No keyring entry | Message names the `credentials set` command |
-| `LoginFailedError` | `reason: "rejected"` | Still signed out after submitting | Remembered until `authenticate()` or a new `createApi()` |
-| `LoginFailedError` | `reason: "error"` | `login()` failed otherwise, such as a changed form or unreachable site | The next call tries again |
-| `HumanActionRequiredError` | `need: "approval" \| "code" \| "challenge"` | Nobody could be reached, or they declined or didn't answer | From a login: remembered until `authenticate()` or a new `createApi()` |
-| `SessionExpiredError` | `mayHavePartlyCompleted` | Signed out during an unsafe method, or again after a repeat | Next call logs in |
-| `RateLimitedError` | `retryAt`, `mayHavePartlyCompleted` | The site asked for fewer requests | No contact before `retryAt` |
-| `LempuyangError` | | Bad options or author rules, closed API, keyring unavailable, unreadable credentials | |
+| Error                      | Fields                                      | When                                                                                 | What happens next                                                      |
+|----------------------------|---------------------------------------------|--------------------------------------------------------------------------------------|------------------------------------------------------------------------|
+| `CredentialsMissingError`  |                                             | No keyring entry                                                                     | Message names the `credentials set` command                            |
+| `LoginFailedError`         | `reason: "rejected"`                        | Still signed out after submitting                                                    | Remembered until `authenticate()` or a new `createApi()`               |
+| `LoginFailedError`         | `reason: "error"`                           | `login()` failed otherwise, such as a changed form or unreachable site               | The next call tries again                                              |
+| `HumanActionRequiredError` | `need: "approval" \| "code" \| "challenge"` | Nobody could be reached, or they declined or didn't answer                           | From a login: remembered until `authenticate()` or a new `createApi()` |
+| `SessionExpiredError`      | `mayHavePartlyCompleted`                    | Signed out during an unsafe method, or again after a repeat                          | Next call logs in                                                      |
+| `RateLimitedError`         | `retryAt`, `mayHavePartlyCompleted`         | The site asked for fewer requests                                                    | No contact before `retryAt`                                            |
+| `LempuyangError`           |                                             | Bad options or author rules, closed API, keyring unavailable, unreadable credentials |                                                                        |
 
 A scraper's own errors, and Playwright errors outside login, pass through unchanged.

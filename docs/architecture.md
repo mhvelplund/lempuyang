@@ -4,12 +4,12 @@
 
 ## Entry points
 
-| Entry | Path | What it is |
-|---|---|---|
-| Library `@mhvelplund/lempuyang` | `src/index.ts` | `createApi`, `ApiBase`, `replaySafe`, `cached`, `terminalPrompts`, errors and types |
-| Adapter `@mhvelplund/lempuyang/mcp` | `src/mcp/index.ts` | `describeTools`, `serveMcp`, `mcpPrompts` |
-| Command `lempuyang` | `src/cli/main.ts:runCli` | `credentials set`, `list`, `delete` |
-| Demo | `examples/demo-site/` | A fake invoice site and programs that use it |
+| Entry                               | Path                     | What it is                                                                          |
+|-------------------------------------|--------------------------|-------------------------------------------------------------------------------------|
+| Library `@mhvelplund/lempuyang`     | `src/index.ts`           | `createApi`, `ApiBase`, `replaySafe`, `cached`, `terminalPrompts`, errors and types |
+| Adapter `@mhvelplund/lempuyang/mcp` | `src/mcp/index.ts`       | `describeTools`, `serveMcp`, `mcpPrompts`                                           |
+| Command `lempuyang`                 | `src/cli/main.ts:runCli` | `credentials set`, `list`, `delete`                                                 |
+| Demo                                | `examples/demo-site/`    | A fake invoice site and programs that use it                                        |
 
 The package is `private`, version `0.0.0`, ESM, and needs Node 26 or later (`package.json`).
 
@@ -68,61 +68,61 @@ Rules that the layout keeps:
 
 ## Module responsibilities
 
-| Module | Owns |
-|---|---|
-| `src/create-api.ts` | Option validation, the `Proxy` wrapper, author-rule checks, the cache around a call |
-| `src/api-base.ts` | `ApiBase`; binds `page`, `context`, `human` to an instance through a `WeakMap` |
-| `src/call.ts` | One call: lease, instance, page, session checks, the single repeat |
-| `src/session.ts` | Browser, working context, generations, shared login, remembered refusals, saving, close |
-| `src/login.ts` | One headless login in a temporary context; secret removal from errors |
-| `src/headless-login.ts` | The form filling behind `ApiBase.headlessLogin`, including second steps |
-| `src/visible-login.ts` | Login finished by a person in a window |
-| `src/human.ts` | Approval and code requests of one login attempt |
-| `src/terminal-prompts.ts` | A ready-made `HumanPrompts` for terminals |
-| `src/totp.ts` | TOTP seed parsing and one-use codes (`node:crypto`) |
-| `src/scoped.ts` | Abandoning a waiting call; the adapter's control handle |
-| `src/replay-safe.ts`, `src/cached.ts` | Decorators, each a `WeakMap`/`WeakSet` keyed by the method function |
-| `src/site-state.ts`, `src/redact.ts` | Reducing saved state to target hosts; removing secrets from text |
-| `src/pacing/pacer.ts` | Turn queue, spacing, back-off |
-| `src/pacing/page-guard.ts` | Holding page loads through CDP; spotting 429 and 503 |
-| `src/store/account.ts` | Keyring entry names, account folder, session file |
-| `src/store/sealed-file.ts` | AES-256-GCM file format and atomic writes |
-| `src/store/result-cache.ts` | `@cached` entries and invalidation |
-| `src/platform/windows.ts` | `@napi-rs/keyring` and `%LOCALAPPDATA%` |
-| `src/errors.ts` | All public error classes |
-| `src/mcp/server.ts` | Tool registration, results, the approval hand-off |
-| `src/mcp/answers.ts` | Every fixed sentence an assistant can receive |
+| Module                                | Owns                                                                                    |
+|---------------------------------------|-----------------------------------------------------------------------------------------|
+| `src/create-api.ts`                   | Option validation, the `Proxy` wrapper, author-rule checks, the cache around a call     |
+| `src/api-base.ts`                     | `ApiBase`; binds `page`, `context`, `human` to an instance through a `WeakMap`          |
+| `src/call.ts`                         | One call: lease, instance, page, session checks, the single repeat                      |
+| `src/session.ts`                      | Browser, working context, generations, shared login, remembered refusals, saving, close |
+| `src/login.ts`                        | One headless login in a temporary context; secret removal from errors                   |
+| `src/headless-login.ts`               | The form filling behind `ApiBase.headlessLogin`, including second steps                 |
+| `src/visible-login.ts`                | Login finished by a person in a window                                                  |
+| `src/human.ts`                        | Approval and code requests of one login attempt                                         |
+| `src/terminal-prompts.ts`             | A ready-made `HumanPrompts` for terminals                                               |
+| `src/totp.ts`                         | TOTP seed parsing and one-use codes (`node:crypto`)                                     |
+| `src/scoped.ts`                       | Abandoning a waiting call; the adapter's control handle                                 |
+| `src/replay-safe.ts`, `src/cached.ts` | Decorators, each a `WeakMap`/`WeakSet` keyed by the method function                     |
+| `src/site-state.ts`, `src/redact.ts`  | Reducing saved state to target hosts; removing secrets from text                        |
+| `src/pacing/pacer.ts`                 | Turn queue, spacing, back-off                                                           |
+| `src/pacing/page-guard.ts`            | Holding page loads through CDP; spotting 429 and 503                                    |
+| `src/store/account.ts`                | Keyring entry names, account folder, session file                                       |
+| `src/store/sealed-file.ts`            | AES-256-GCM file format and atomic writes                                               |
+| `src/store/result-cache.ts`           | `@cached` entries and invalidation                                                      |
+| `src/platform/windows.ts`             | `@napi-rs/keyring` and `%LOCALAPPDATA%`                                                 |
+| `src/errors.ts`                       | All public error classes                                                                |
+| `src/mcp/server.ts`                   | Tool registration, results, the approval hand-off                                       |
+| `src/mcp/answers.ts`                  | Every fixed sentence an assistant can receive                                           |
 
 ## Configuration flow
 
 There is no configuration file, and the only environment variable read is `LOCALAPPDATA`. Everything comes from the
 `CreateApiOptions` object (`src/create-api.ts`), and secrets from the keyring.
 
-| Option | Default | Used for |
-|---|---|---|
-| `site` | required | Keyring entry names and data folder. Case is ignored. |
-| `account` | `"default"` | Same |
-| `baseURL` | required, `http` or `https` | Playwright base URL, the host whose state is kept, part of each cache key |
-| `startPath` | `"/"` | Verifying a login and checking before an unsafe method. Must need a login. |
-| `sessionHosts` | `[]` | More hosts whose state is kept. Host names only. |
-| `minPageIntervalMs` | `1000` | Spacing of page loads. Not validated. |
-| `cacheDir` | `cache` in the account folder | `@cached` results |
-| `prompts` | none | How a login reaches the user |
-| `launch` | `{ channel: "chromium", headless: true }` | Merged over these defaults and given to `chromium.launch` |
-| `context` | none | Given to `browser.newContext`. `baseURL` and `storageState` can't be overridden. |
+| Option              | Default                                   | Used for                                                                         |
+|---------------------|-------------------------------------------|----------------------------------------------------------------------------------|
+| `site`              | required                                  | Keyring entry names and data folder. Case is ignored.                            |
+| `account`           | `"default"`                               | Same                                                                             |
+| `baseURL`           | required, `http` or `https`               | Playwright base URL, the host whose state is kept, part of each cache key        |
+| `startPath`         | `"/"`                                     | Verifying a login and checking before an unsafe method. Must need a login.       |
+| `sessionHosts`      | `[]`                                      | More hosts whose state is kept. Host names only.                                 |
+| `minPageIntervalMs` | `1000`                                    | Spacing of page loads. Not validated.                                            |
+| `cacheDir`          | `cache` in the account folder             | `@cached` results                                                                |
+| `prompts`           | none                                      | How a login reaches the user                                                     |
+| `launch`            | `{ channel: "chromium", headless: true }` | Merged over these defaults and given to `chromium.launch`                        |
+| `context`           | none                                      | Given to `browser.newContext`. `baseURL` and `storageState` can't be overridden. |
 
 `createApi()` validates these, builds an `AccountStore`, `SessionManager` and `ResultCache`, and constructs the class
 once to check its fields. It starts no browser and reads no secret.
 
 Framework timeouts that aren't options:
 
-| What | Value | Where |
-|---|---|---|
-| Navigation timeout | 60 s | `src/pacing/page-guard.ts:guardContext` |
-| Wait for a result after submitting | 15 s, `LoginForm.timeoutMs` | `src/headless-login.ts` |
-| Phone approval | 2 min | `src/human.ts` |
-| Typed code | 5 min | `src/human.ts` |
-| Visible login, after `login()` ends | 5 min | `src/visible-login.ts` |
+| What                                | Value                       | Where                                   |
+|-------------------------------------|-----------------------------|-----------------------------------------|
+| Navigation timeout                  | 60 s                        | `src/pacing/page-guard.ts:guardContext` |
+| Wait for a result after submitting  | 15 s, `LoginForm.timeoutMs` | `src/headless-login.ts`                 |
+| Phone approval                      | 2 min                       | `src/human.ts`                          |
+| Typed code                          | 5 min                       | `src/human.ts`                          |
+| Visible login, after `login()` ends | 5 min                       | `src/visible-login.ts`                  |
 
 `authenticate({ timeoutMs })` replaces the last three.
 

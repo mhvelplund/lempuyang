@@ -115,21 +115,21 @@ The last known state keeps "remember this device" cookies, which can avoid an ex
 
 Then it polls until one of these, restarting the 15 s clock after each code:
 
-| Seen | Result |
-|---|---|
-| `rejected` locator | Rejected; `HumanActionRequiredError("approval")` if an approval was pending |
-| Page not signed out | Success |
-| `challenge` | `HumanActionRequiredError("challenge")` |
-| `totp.code` | Fill a generated code. Without a seed, `HumanActionRequiredError("code")` |
-| `sentCode.code` | Ask the user with `human.askForCode` |
-| `approval` | Show one request, wait up to 2 minutes |
-| Timeout | Rejected, or "approval" if waiting for one |
+| Seen                | Result                                                                      |
+|---------------------|-----------------------------------------------------------------------------|
+| `rejected` locator  | Rejected; `HumanActionRequiredError("approval")` if an approval was pending |
+| Page not signed out | Success                                                                     |
+| `challenge`         | `HumanActionRequiredError("challenge")`                                     |
+| `totp.code`         | Fill a generated code. Without a seed, `HumanActionRequiredError("code")`   |
+| `sentCode.code`     | Ask the user with `human.askForCode`                                        |
+| `approval`          | Show one request, wait up to 2 minutes                                      |
+| Timeout             | Rejected, or "approval" if waiting for one                                  |
 
 Each kind of step is answered at most once. A code the site refuses therefore counts as rejected credentials.
 
-A `login()` of your own can use `this.human.waitForApproval()` and `this.human.askForCode()`. A popup, such as a
-company login, is handled with Playwright's `popup` event; the stored credentials are then those of that service, and
-its cookies are saved only if its host is in `sessionHosts`.
+A `login()` of your own can use `this.human.waitForApproval()` and `this.human.askForCode()`. A popup, such as a company
+login, is handled with Playwright's `popup` event; the stored credentials are then those of that service, and its
+cookies are saved only if its host is in `sessionHosts`.
 
 ### One-use TOTP codes
 
@@ -139,11 +139,11 @@ next step if the current one was used or has under 3 seconds left. A bare seed m
 
 ### `authenticate()` and `signIn()`
 
-| | `authenticate()` | `signIn()` (MCP `sign_in`) |
-|---|---|---|
-| Waits for a running login first | yes | yes, and stops there if it logged in |
-| Forgets a remembered refusal | at once | only after checking the saved session |
-| Uses a saved session that still works | no, always runs `login()` | yes, with no new login |
+|                                       | `authenticate()`          | `signIn()` (MCP `sign_in`)            |
+|---------------------------------------|---------------------------|---------------------------------------|
+| Waits for a running login first       | yes                       | yes, and stops there if it logged in  |
+| Forgets a remembered refusal          | at once                   | only after checking the saved session |
+| Uses a saved session that still works | no, always runs `login()` | yes, with no new login                |
 
 `authenticate()` still submits no form if the site shows a signed-in page at the form's address.
 
@@ -223,5 +223,5 @@ sequenceDiagram
 ```
 
 The method of the abandoned call never runs, so a change can't happen twice. A call that arrives while an approval is
-already waiting gives it 5 seconds before answering the same way (`src/mcp/server.ts:ToolHost.whileWatched`). The
-client cancelling a request, or the server stopping, abandons waiting calls in the same way.
+already waiting gives it 5 seconds before answering the same way (`src/mcp/server.ts:ToolHost.whileWatched`). The client
+cancelling a request, or the server stopping, abandons waiting calls in the same way.

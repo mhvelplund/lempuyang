@@ -5,8 +5,8 @@
 Lempuyang is a TypeScript framework for putting a typed API in front of a website that doesn't offer one. It is named
 after [Pura Lempuyang Luhur], the gateway to heaven.
 
-Status: milestones 1 to 4 are built; later milestones are design only. The build order is in [milestones]. This
-document is removed when the last milestone is finished.
+Status: milestones 1 to 4 are built; later milestones are design only. The build order is in [milestones]. This document
+is removed when the last milestone is finished.
 
 ## Why
 
@@ -304,8 +304,8 @@ function terminalPrompts(): HumanPrompts;
 ### How wrapping works
 
 `createApi()` returns a `Proxy`. It exposes the public methods found on the implementation's prototypes below `ApiBase`,
-plus `authenticate`, `close`, `invalidate` and `Symbol.asyncDispose`. Any other property is `undefined`. That includes `then`: the
-proxy is returned from an async function, so exposing `then` would make `await` treat it as a promise.
+plus `authenticate`, `close`, `invalidate` and `Symbol.asyncDispose`. Any other property is `undefined`. That includes
+`then`: the proxy is returned from an async function, so exposing `then` would make `await` treat it as a promise.
 
 `login()` and `isLoggedOut()` are never exposed. Other methods marked `protected` or `private` are hidden by the types
 only, because those words don't exist at runtime. Untyped JavaScript could still call one through the proxy, where it
@@ -356,9 +356,9 @@ sequenceDiagram
 0. **For a `@cached` method, look in the cache.** A hit is returned at once: no browser, no credentials, no page turn,
    and also while the site has asked for fewer requests. After a miss the call goes on as below. A result that passed
    step 5, and isn't `null` or `undefined`, is stored, unless something was invalidated meanwhile or the key of the
-   session that produced it is no longer the stored one. A result that can't be stored is still returned, with a warning.
-   The entry is looked up by method name, `version`, `baseURL` and arguments, not by the implementation class. A call through `this` inside another method
-   isn't cached.
+   session that produced it is no longer the stored one. A result that can't be stored is still returned, with a
+   warning. The entry is looked up by method name, `version`, `baseURL` and arguments, not by the implementation class.
+   A call through `this` inside another method isn't cached.
 1. **Get a signed-in browser context.** Start the browser on first use. Load the saved session, or log in if there isn't
    one.
 2. **Make a new instance and page.** Parallel calls never share `this.page`.
@@ -403,8 +403,8 @@ software is in control. **If a site refuses such a browser, lempuyang doesn't su
 Scripts, and assistants in particular, can load pages much faster than a person. Lempuyang therefore spaces them out:
 
 - **Spacing.** Page loads start at least `minPageIntervalMs` apart, one second by default. This applies across parallel
-  calls and includes login pages. The first load of a popup can't be delayed. Authors can raise it for sensitive sites, or set it to 0 for the demo site and their
-  own systems.
+  calls and includes login pages. The first load of a popup can't be delayed. Authors can raise it for sensitive sites,
+  or set it to 0 for the demo site and their own systems.
 - **Backing off.** If a page load is answered with status 429 (too many requests), or with 503 and a `Retry-After`
   header, the call ends with `RateLimitedError`. Until the time the site gave, or for 60 seconds if it gave none, later
   calls don't contact the site. They wait if 30 seconds or less remain, and otherwise fail with the same error.
@@ -454,13 +454,14 @@ lempuyang credentials list
 lempuyang credentials delete <site> [--account <name>]
 ```
 
-`list` prints names only. `delete` also removes that account's key and encrypted files. `set` deletes the saved session when the
-username differs from the stored one. It deletes the account's key with
-it, and a session is only saved while its key is still stored, so a program that is already running can't write the old
-session back. That program keeps the session in memory until it next logs in.
+`list` prints names only. `delete` also removes that account's key and encrypted files. `set` deletes the saved session
+when the username differs from the stored one. It deletes the account's key with it, and a session is only saved while
+its key is still stored, so a program that is already running can't write the old session back. That program keeps the
+session in memory until it next logs in.
 
 `set` also asks for an optional TOTP seed, after the password. When the username is unchanged and a seed is stored, an
-empty answer keeps it and `-` removes it. A different username drops it, and `set` says when a seed was removed. The parsed seed is stored, not the link.
+empty answer keeps it and `-` removes it. A different username drops it, and `set` says when a seed was removed. The
+parsed seed is stored, not the link.
 
 Site and account names ignore case, as Credential Manager does.
 
@@ -487,8 +488,8 @@ changes to API classes. Its main rules:
 - **A call told "approval needed" is abandoned.** Only the login continues.
 - **A call waits up to 5 seconds** for an approval that was already asked for when it arrived.
 - **`serveMcp()` needs `mcpPrompts()`** as the API's `prompts`.
-- **A custom approval message from `login()` isn't passed on** to the assistant. A site that shows a
-  number to pick on the phone therefore doesn't work through an assistant yet.
+- **A custom approval message from `login()` isn't passed on** to the assistant. A site that shows a number to pick on
+  the phone therefore doesn't work through an assistant yet.
 - **A change whose result can't be returned** says that the change was made.
 - **`serveMcp()` sends everything else** written to standard output to standard error.
 
@@ -498,7 +499,8 @@ person using the API, and each API project should say in its README what is know
 ## Data at rest
 
 **Rule: all Playwright data that the framework saves is encrypted with a generated key kept in the keyring.** This
-covers sessions, cached results, and the traces and screenshots that milestone 6 adds. There is no plaintext option or fallback.
+covers sessions, cached results, and the traces and screenshots that milestone 6 adds. There is no plaintext option or
+fallback.
 
 - **Key:** 32 bytes from `crypto.randomBytes`, one per site and account, created on first use. It exists on disk only in
   Credential Manager.
@@ -515,11 +517,10 @@ Files are stored in `%LOCALAPPDATA%\lempuyang\<id>\`, where `<id>` is the first 
 of the JSON array `[site, account]`. Folder names therefore don't show account names. The session file is `session.bin`.
 
 A cached result is one file, `<cacheDir>\<id>\<method>\<entry>.bin`, where `cacheDir` is `cache` in the folder above
-unless `createApi()` is given another. `<method>` is part of a hash of the method's name, and `<entry>` is an HMAC of the
-entry's name with the account's key. The content is what `v8.serialize`
-makes of the result and the time it was stored, sealed like a session, with the entry name also authenticated.
-`invalidate()` deletes only this account's folder. `credentials delete` removes the default folder; files in another
-`cacheDir` stay behind, unreadable.
+unless `createApi()` is given another. `<method>` is part of a hash of the method's name, and `<entry>` is an HMAC of
+the entry's name with the account's key. The content is what `v8.serialize` makes of the result and the time it was
+stored, sealed like a session, with the entry name also authenticated. `invalidate()` deletes only this account's
+folder. `credentials delete` removes the default folder; files in another `cacheDir` stay behind, unreadable.
 
 ### Only the target site's session is saved
 
@@ -541,25 +542,25 @@ Playwright's `path` option is never used. Sessions are stored in files, not in t
 ### Known limits
 
 - **Google sign-in doesn't work.** In a test, Google refused the browser that lempuyang uses, even in a visible window
-  with a person typing. Phone handover controls the same kind of browser and hasn't been tested with
-  it. A site needs its own password, or another login that doesn't go through Google.
+  with a person typing. Phone handover controls the same kind of browser and hasn't been tested with it. A site needs
+  its own password, or another login that doesn't go through Google.
 - **The cache has no size limit,** and an entry nobody asks for again stays until it is invalidated.
 - **Identical calls made at the same time each load the page.**
 - **`invalidate()` doesn't reach another running program,** which may still store a result it was reading.
 - **`sessionStorage` isn't saved.** Playwright doesn't include it. A site that keeps its login there will need a login
   for each run until support is added.
-- **Chromium's temporary profile isn't encrypted by lempuyang.** While running, the browser writes to temporary
-  folders under `%TEMP%`, which Playwright removes on close. A crash may leave them behind.
+- **Chromium's temporary profile isn't encrypted by lempuyang.** While running, the browser writes to temporary folders
+  under `%TEMP%`, which Playwright removes on close. A crash may leave them behind.
 - **From milestone 6, traces are briefly readable on disk** while being recorded or viewed. See [milestone 6].
 - **Other programs running as the same Windows user can read the keyring,** and so the files. Encryption protects copied
   files, backups and other users. It doesn't protect against malware in the user's own account.
-- **A visible browser names itself differently.** It reports `Chrome` where the headless one reports
-  `HeadlessChrome`, so a site that ties sessions to the user agent will refuse a session from a visible login. The
-  framework doesn't change the user agent.
-- **A code the site refuses counts as rejected credentials.** The password has already been sent, so a mistyped SMS
-  code needs `authenticate()`.
-- **A TOTP seed stored beside the password weakens two-factor login.** Anyone who gets the keyring gets both factors. The
-  seed is optional.
+- **A visible browser names itself differently.** It reports `Chrome` where the headless one reports `HeadlessChrome`,
+  so a site that ties sessions to the user agent will refuse a session from a visible login. The framework doesn't
+  change the user agent.
+- **A code the site refuses counts as rejected credentials.** The password has already been sent, so a mistyped SMS code
+  needs `authenticate()`.
+- **A TOTP seed stored beside the password weakens two-factor login.** Anyone who gets the keyring gets both factors.
+  The seed is optional.
 
 - **A change that runs for long can be cut off when the assistant's program closes.** The server finishes running calls,
   but the program may kill it after a few seconds. The MCP SDK's own client waits about 2 seconds.
@@ -602,8 +603,8 @@ or not the kind needed, the call ends with `HumanActionRequiredError`.
 doesn't ask again until `authenticate()` is called.
 
 **Challenges.** Until milestone 5, `authenticate({ headed: true })` opens a visible browser as a fallback for
-development. Codes are then typed into that window, so `prompts.askForCode` isn't used. From milestone 5, the user gets a link to a protected page that shows the headless browser live and passes
-on taps and typing.
+development. Codes are then typed into that window, so `prompts.askForCode` isn't used. From milestone 5, the user gets
+a link to a protected page that shows the headless browser live and passes on taps and typing.
 
 Lempuyang contains no CAPTCHA solving, fingerprint disguise or other means of avoiding detection.
 
@@ -645,9 +646,8 @@ Each was tried with the versions pinned in `mise.toml` and `package-lock.json`.
 - **Sessions.** `storageState()` keeps a cookie with no expiry date, and a new context accepts it. Calling it sends no
   request to the site and opens no page that the context reports.
 - **Browser build.** `channel: "chromium"` runs the full browser headlessly, and `install --no-shell` skips the other.
-- **Pacing.** A CDP `Fetch` pattern for documents pauses main-frame loads, including clicks, form posts and
-  cross-origin navigation, and leaves the cache on. Redirect hops carry `redirectedRequestId`, and iframes have their
-  own `frameId`.
+- **Pacing.** A CDP `Fetch` pattern for documents pauses main-frame loads, including clicks, form posts and cross-origin
+  navigation, and leaves the cache on. Redirect hops carry `redirectedRequestId`, and iframes have their own `frameId`.
 - **New pages.** A page that the framework didn't open, such as a popup, can't be paused on its first load. That load
   isn't delayed; it is reported to the pacer from the context's `request` event, so that the next load is spaced after
   it.
@@ -656,8 +656,8 @@ Each was tried with the versions pinned in `mise.toml` and `package-lock.json`.
 - **Error text.** A `fill()` that fails on a field that exists, such as a disabled one, includes the value in its
   message. A missing field doesn't.
 - **Visible and headless.** The same build reports `Chrome` when visible and `HeadlessChrome` when headless.
-- **Claude Code.** Version 2.1.355 connects with the 2026-07-28 MCP protocol and calls a tool. `serveStdio()` also serves
-  2025 clients, and both protocols are tested. Claude Desktop hasn't been tested.
+- **Claude Code.** Version 2.1.355 connects with the 2026-07-28 MCP protocol and calls a tool. `serveStdio()` also
+  serves 2025 clients, and both protocols are tested. Claude Desktop hasn't been tested.
 - **MCP SDK.** A thrown error's message would reach the assistant, so the adapter catches everything. Invalid input is
   refused before the handler, without quoting the value. When input ends the transport closes, but running handlers
   finish. After the server was killed hard, its Chromium processes were gone within 4 seconds.

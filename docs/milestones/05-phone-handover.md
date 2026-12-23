@@ -79,7 +79,8 @@ lempuyang sessions list
 lempuyang sessions clear <site> [--account <name>]
 ```
 
-The host supplies `prompts`, so approvals and handovers work the same way for every API. `allowChanges` is set per API, and is off by default as in milestone 3.
+The host supplies `prompts`, so approvals and handovers work the same way for every API. `allowChanges` is set per API,
+and is off by default as in milestone 3.
 
 ## Behavior
 
@@ -96,19 +97,20 @@ The host supplies `prompts`, so approvals and handovers work the same way for ev
 `AccountInUseError`, which says to use the host. This replaces complicated sharing of session files between processes.
 **(designer's call)** The lock must be released by the operating system when its owner crashes.
 
-**Unattended protection.** Store, encrypted like a session, that an account's credentials were rejected, or that a prompt
-was declined or missed. After a restart the host still doesn't try again until `credentials set` or `authenticate()`.
-Otherwise a restart loop could lock an account or flood the phone. Store the last TOTP step in the same way.
+**Unattended protection.** Store, encrypted like a session, that an account's credentials were rejected, or that a
+prompt was declined or missed. After a restart the host still doesn't try again until `credentials set` or
+`authenticate()`. Otherwise a restart loop could lock an account or flood the phone. Store the last TOTP step in the
+same way.
 
 ### Handover
 
-1. `login()` throws `HumanActionRequiredError`, or `headlessLogin()` sees `challenge`. The host keeps the login page open.
+1. `login()` throws `HumanActionRequiredError`, or `headlessLogin()` sees `challenge`. The host keeps the login page
+   open.
 2. It creates a link and sends it with `notify`. A program with a terminal may print the link too. An MCP tool only says
    that the user was notified, because the link gives control of a browser.
 3. The user opens the link. The page shows the login page as a live picture, and passes on taps, typing and scrolling.
    Popups opened by the login page are shown too.
-4. The host checks for completion in the same way as visible login in
-   [visible login](../control-flow.md#visible-login).
+4. The host checks for completion in the same way as visible login in [visible login](../control-flow.md#visible-login).
 5. It saves the session, tells the phone, and closes the login page.
 
 **Protecting the page.** Whoever has it controls a browser that is signing in:
@@ -123,8 +125,8 @@ Otherwise a restart loop could lock an account or flood the phone. Store the las
 - Pictures and typed text are never saved or logged.
 - Only one handover per account runs at a time. A missed one isn't repeated by itself.
 
-**A person's help may not be enough.** A site can refuse the headless browser even when the user completes its challenge.
-Then the site isn't supported.
+**A person's help may not be enough.** A site can refuse the headless browser even when the user completes its
+challenge. Then the site isn't supported.
 
 ## Tasks
 
@@ -140,7 +142,7 @@ Then the site isn't supported.
 
 ## Acceptance tests
 
-**Host**
+### Host
 
 - Ten clients starting together cause one login.
 - A second process that opens an account in use gets `AccountInUseError`. After the owner is killed, it succeeds.
@@ -149,9 +151,10 @@ Then the site isn't supported.
 - After a rejected login and a restart, no attempt is made. After `credentials set`, one is.
 - After a missed prompt and a restart, no new prompt is sent.
 
-**Handover**
+### Handover
 
-- A second Playwright browser, standing in for the phone, completes the challenge. The waiting API then works headlessly.
+- A second Playwright browser, standing in for the phone, completes the challenge. The waiting API then works
+  headlessly.
 - A used, expired, altered or missing link shows nothing of the browser.
 - A second viewer is refused.
 - Requests to the handover port can't reach MCP.

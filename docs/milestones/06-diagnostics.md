@@ -72,8 +72,8 @@ if there is no logger.
 
 The README must state this brief exposure. Deleting a file doesn't guarantee that it can't be recovered from the disk.
 
-**Logins and phone handovers are never recorded.** They run in a separate browser context, which has no tracing. A trace of ordinary calls
-still contains cookies and page content.
+**Logins and phone handovers are never recorded.** They run in a separate browser context, which has no tracing. A trace
+of ordinary calls still contains cookies and page content.
 
 **Calls run one at a time while evidence is on.** Playwright records a whole context, so parallel calls would end up in
 each other's traces. **(designer's call)**
@@ -86,8 +86,8 @@ doesn't claim that the session still works.
 
 **MCP errors mention the evidence ID.** The assistant can pass it on to the user. No MCP tool can open evidence.
 
-**A failure to record never hides the original error.** The caller always gets the scraper's error. The recording problem
-is logged.
+**A failure to record never hides the original error.** The caller always gets the scraper's error. The recording
+problem is logged.
 
 ## Tasks
 

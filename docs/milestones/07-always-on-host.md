@@ -24,11 +24,11 @@ Two questions decide much of this milestone, and only the user can answer them:
    better than one in a data center, whose address may cause more challenges.
 2. **How does it unlock its secrets after a restart, with nobody there?**
 
-| Option | After a power cut | Protects against |
-|---|---|---|
-| Secrets tied to the machine's TPM, a security chip | Starts by itself | A stolen disk. Not someone who has taken over the running machine. |
-| The user unlocks it, for example from their phone | Waits for the user | A stolen disk or machine |
-| A key file on the disk | Starts by itself | Very little. **Not offered.** |
+| Option                                             | After a power cut  | Protects against                                                   |
+|----------------------------------------------------|--------------------|--------------------------------------------------------------------|
+| Secrets tied to the machine's TPM, a security chip | Starts by itself   | A stolen disk. Not someone who has taken over the running machine. |
+| The user unlocks it, for example from their phone  | Waits for the user | A stolen disk or machine                                           |
+| A key file on the disk                             | Starts by itself   | Very little. **Not offered.**                                      |
 
 If the machine has a TPM, use the first. Otherwise use the second.
 
@@ -91,20 +91,19 @@ ssh -N -R 127.0.0.1:4718:127.0.0.1:4718 me@server.example
 - Use an SSH key made only for this, limited on the server to opening that one port. It must not allow commands.
 - Reconnect after a failure, waiting longer each time. Check the server's identity, and stop if it changes.
 
-**Tokens.** The host stores only a hash of each token. `token add` shows it once. A server that is broken into can use the
-allowed tools until its token is removed, but it can't get passwords, cookies or the browser.
+**Tokens.** The host stores only a hash of each token. `token add` shows it once. A server that is broken into can use
+the allowed tools until its token is removed, but it can't get passwords, cookies or the browser.
 
 **Text prompts.** A tool on a server gets a phone approval message as text. For a challenge, the phone gets the handover
 link as before. Codes by SMS or email can be typed only into a program that talks to the host directly, never through an
 assistant. Finding a safe way to do that from a server is part of this milestone. Until then, use the phone handover.
 
-**Secrets on Linux.** `@napi-rs/keyring` tries the desktop's secret service first. If there is none, it silently falls back
-to a store that
-[forgets everything on restart](https://www.npmjs.com/package/@napi-rs/keyring). Always choose the store explicitly, and
-refuse to start if it isn't available.
+**Secrets on Linux.** `@napi-rs/keyring` tries the desktop's secret service first. If there is none, it silently falls
+back to a store that [forgets everything on restart](https://www.npmjs.com/package/@napi-rs/keyring). Always choose the
+store explicitly, and refuse to start if it isn't available.
 
-**Moving from Windows.** Enter the credentials again on the new host and sign in there. Don't copy sessions or keys. Then
-remove them from the old host, so that both don't sign in to the same account.
+**Moving from Windows.** Enter the credentials again on the new host and sign in there. Don't copy sessions or keys.
+Then remove them from the old host, so that both don't sign in to the same account.
 
 ## Tasks
 
@@ -132,9 +131,9 @@ remove them from the old host, so that both don't sign in to the same account.
 ## Risks to check first
 
 - **The chosen way of keeping secrets.** Test it on the real machine, through a real restart.
-- **Headless Chromium on the host.** Check its system libraries, its sandbox under a service account, its memory use, and
-  the processor type if it is a small ARM computer.
-- **How sites see the host.** Websites may treat a new machine as a new device. Expect a sign-in, and perhaps a challenge,
-  for every account.
+- **Headless Chromium on the host.** Check its system libraries, its sandbox under a service account, its memory use,
+  and the processor type if it is a small ARM computer.
+- **How sites see the host.** Websites may treat a new machine as a new device. Expect a sign-in, and perhaps a
+  challenge, for every account.
 - **Tools on servers.** `mise.toml` has only Windows links for `dc`. Add the Linux ones, which the same release provides
   for x86-64. There is no Linux ARM version in v1.5.0.

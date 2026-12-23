@@ -109,31 +109,31 @@ classDiagram
 
 ## Public types
 
-| Type | Where | Notes |
-|---|---|---|
-| `ApiMethods<T>` | `src/create-api.ts` | The members of `T` that return a promise. Others are removed, so calling them doesn't compile. |
-| `ApiSession` | `src/create-api.ts` | `authenticate`, `close`, `Symbol.asyncDispose` |
-| `ApiCache<A>` | `src/create-api.ts` | `invalidate(method?, ...args)`, typed against the API |
-| `Credentials` | `src/api-base.ts` | `username`, `password`, and `totp()` when a seed is stored. `login()` never gets the seed. |
-| `LoginForm`, `CodeField` | `src/api-base.ts` | Locators that describe a login to `headlessLogin()` |
-| `HumanRequest` | `src/human.ts` | `site`, `account`, `message`, `expiresAt`, `signal` |
-| `Tool<A, S>` | `src/mcp/describe-tools.ts` | `description`, `effect: "reads" \| "changes"`, Zod `input`, `call(api, input)` |
-| `StoredCredentials`, `TotpSeed` | `src/store/account.ts`, `src/totp.ts` | Internal. What the keyring entry holds. |
+| Type                            | Where                                 | Notes                                                                                          |
+|---------------------------------|---------------------------------------|------------------------------------------------------------------------------------------------|
+| `ApiMethods<T>`                 | `src/create-api.ts`                   | The members of `T` that return a promise. Others are removed, so calling them doesn't compile. |
+| `ApiSession`                    | `src/create-api.ts`                   | `authenticate`, `close`, `Symbol.asyncDispose`                                                 |
+| `ApiCache<A>`                   | `src/create-api.ts`                   | `invalidate(method?, ...args)`, typed against the API                                          |
+| `Credentials`                   | `src/api-base.ts`                     | `username`, `password`, and `totp()` when a seed is stored. `login()` never gets the seed.     |
+| `LoginForm`, `CodeField`        | `src/api-base.ts`                     | Locators that describe a login to `headlessLogin()`                                            |
+| `HumanRequest`                  | `src/human.ts`                        | `site`, `account`, `message`, `expiresAt`, `signal`                                            |
+| `Tool<A, S>`                    | `src/mcp/describe-tools.ts`           | `description`, `effect: "reads" \| "changes"`, Zod `input`, `call(api, input)`                 |
+| `StoredCredentials`, `TotpSeed` | `src/store/account.ts`, `src/totp.ts` | Internal. What the keyring entry holds.                                                        |
 
 The error classes are listed under [errors](state-and-integrations.md#errors).
 
 ## Ownership and lifetimes
 
-| Thing | Created | Ends |
-|---|---|---|
-| Wrapper, `SessionManager`, `Pacer`, `ResultCache` | `createApi()` | `close()`, after running calls finish |
-| Headless browser | First call that needs it; again if disconnected | `close()` |
-| Working `BrowserContext` | Saved session loaded, or login succeeded | Replaced by a newer one **and** its last lease released |
-| `Lease` | `SessionManager.acquire` | `release()` in `runCall`'s `finally`; safe to call twice |
-| API instance and page | Per attempt of a call | End of that attempt; the page is closed |
-| Login context | Per login or saved-session check | Always closed afterwards |
-| Visible browser | `authenticate({ headed: true })` | Closed when the login ends, however it ends |
-| `LoginHuman` | Per login attempt | `dispose()` aborts its open requests |
+| Thing                                             | Created                                         | Ends                                                     |
+|---------------------------------------------------|-------------------------------------------------|----------------------------------------------------------|
+| Wrapper, `SessionManager`, `Pacer`, `ResultCache` | `createApi()`                                   | `close()`, after running calls finish                    |
+| Headless browser                                  | First call that needs it; again if disconnected | `close()`                                                |
+| Working `BrowserContext`                          | Saved session loaded, or login succeeded        | Replaced by a newer one **and** its last lease released  |
+| `Lease`                                           | `SessionManager.acquire`                        | `release()` in `runCall`'s `finally`; safe to call twice |
+| API instance and page                             | Per attempt of a call                           | End of that attempt; the page is closed                  |
+| Login context                                     | Per login or saved-session check                | Always closed afterwards                                 |
+| Visible browser                                   | `authenticate({ headed: true })`                | Closed when the login ends, however it ends              |
+| `LoginHuman`                                      | Per login attempt                               | `dispose()` aborts its open requests                     |
 
 **Generations.** Each login makes a working context with the next number (`src/session.ts:SessionManager.replace`). A
 call that finds itself signed out reports the number it used (`markExpired`). If a newer one already exists, the report
@@ -171,17 +171,17 @@ The full sample is `examples/demo-site/invoice-api.ts`.
 
 **Not checked. You must get these right:**
 
-| Rule | If you don't |
-|---|---|
-| `isLoggedOut()` is `true` on **every** page not usable as a signed-in user (form, TOTP prompt, challenge) | A login page is returned as an empty result |
-| `isLoggedOut()` doesn't navigate or wait for elements | It runs once a second during approvals and visible logins |
-| `startPath` needs a login | The checks prove nothing |
-| `@replaySafe` only where running twice is harmless | A change is made twice |
-| An update waits for the site's answer before returning | A login page that arrives late goes unnoticed, and success is reported |
-| Arguments of a cached method are plain data | The call throws |
-| Constructors take no arguments and have no side effects | The class is constructed at `createApi()`, per call and per login |
-| Pages opened through `this.context` are closed and checked by you | The framework only checks `this.page` |
-| `await this.waitForTurn()` before `context.request` | The request isn't paced |
+| Rule                                                                                                      | If you don't                                                           |
+|-----------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
+| `isLoggedOut()` is `true` on **every** page not usable as a signed-in user (form, TOTP prompt, challenge) | A login page is returned as an empty result                            |
+| `isLoggedOut()` doesn't navigate or wait for elements                                                     | It runs once a second during approvals and visible logins              |
+| `startPath` needs a login                                                                                 | The checks prove nothing                                               |
+| `@replaySafe` only where running twice is harmless                                                        | A change is made twice                                                 |
+| An update waits for the site's answer before returning                                                    | A login page that arrives late goes unnoticed, and success is reported |
+| Arguments of a cached method are plain data                                                               | The call throws                                                        |
+| Constructors take no arguments and have no side effects                                                   | The class is constructed at `createApi()`, per call and per login      |
+| Pages opened through `this.context` are closed and checked by you                                         | The framework only checks `this.page`                                  |
+| `await this.waitForTurn()` before `context.request`                                                       | The request isn't paced                                                |
 
 ## What the wrapper exposes
 

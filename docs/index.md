@@ -6,40 +6,39 @@ This is the entry point for working **on** Lempuyang. For **using** it, start wi
 
 Lempuyang is a TypeScript framework that puts a typed API in front of a website that has none. An author writes one
 class that extends `ApiBase` (`src/api-base.ts`), with a `login()`, an `isLoggedOut()` and ordinary Playwright scraping
-methods. `createApi()` (`src/create-api.ts:createApi`) returns a wrapper whose calls handle credentials, saved
-sessions, re-login, two-factor steps, pacing and result caching. A separate adapter (`src/mcp/`) offers the same object
-to an AI assistant as MCP tools. It runs on Windows only (`src/platform/index.ts:defaultPlatform`), and the browser
-runs inside the program that uses the API.
+methods. `createApi()` (`src/create-api.ts:createApi`) returns a wrapper whose calls handle credentials, saved sessions,
+re-login, two-factor steps, pacing and result caching. A separate adapter (`src/mcp/`) offers the same object to an AI
+assistant as MCP tools. It runs on Windows only (`src/platform/index.ts:defaultPlatform`), and the browser runs inside
+the program that uses the API.
 
 ## Mental model
 
 The object you get from `createApi()` is **not** an instance of the author's class. It is a `Proxy` over one long-lived
 `SessionManager` (`src/session.ts`). Each call borrows a signed-in Playwright `BrowserContext` from that manager, makes
-a **new instance of the class and a new page**, runs one method, asks `isLoggedOut()` whether the result can be
-trusted, and throws the instance away. So think of the author's class as a stateless script with authentication
-supplied from outside, not as a service object. Everything that lasts (session, keys, pacing, cache) belongs to the
-framework.
+a **new instance of the class and a new page**, runs one method, asks `isLoggedOut()` whether the result can be trusted,
+and throws the instance away. So think of the author's class as a stateless script with authentication supplied from
+outside, not as a service object. Everything that lasts (session, keys, pacing, cache) belongs to the framework.
 
-The hard problem it solves is not knowing whether a method may be run twice. A method marked `@replaySafe` is rerun
-once after a re-login. Any other method is never run twice: the session is checked *before* it starts, and if it is
-lost during the method the caller gets `SessionExpiredError` with `mayHavePartlyCompleted: true`.
+The hard problem it solves is not knowing whether a method may be run twice. A method marked `@replaySafe` is rerun once
+after a re-login. Any other method is never run twice: the session is checked *before* it starts, and if it is lost
+during the method the caller gets `SessionExpiredError` with `mayHavePartlyCompleted: true`.
 
 ## Core invariants
 
 Break one of these and the framework has failed at its purpose.
 
-| Invariant | Enforced by |
-|---|---|
-| A method that isn't `@replaySafe` is never run a second time by the framework | `src/call.ts:runCall` |
-| A login page is never returned as a successful result | `src/call.ts:runCall`, `isLoggedOut()` after every method |
+| Invariant                                                                                                              | Enforced by                                                                                                    |
+|------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| A method that isn't `@replaySafe` is never run a second time by the framework                                          | `src/call.ts:runCall`                                                                                          |
+| A login page is never returned as a successful result                                                                  | `src/call.ts:runCall`, `isLoggedOut()` after every method                                                      |
 | Credentials that `headlessLogin()` saw refused are not submitted again without `authenticate()` or a new `createApi()` | `src/session.ts:SessionManager` (`blocked`). See the [gap for custom `login()`](operations.md#account-lockout) |
-| A login shows at most one phone approval | `src/human.ts:LoginHuman.requestApproval` |
-| Sessions and cached results are only written encrypted, with a key kept in the keyring | `src/store/sealed-file.ts`, `src/session.ts:SessionManager.persist` |
-| Only the target site's cookies and storage are saved | `src/site-state.ts:keepSiteState` |
-| Login errors leave the framework with credentials removed and no `cause` | `src/login.ts:performLogin` |
-| Saving a session never fails a call | `src/session.ts:SessionManager.save` |
-| A tool that changes something isn't offered to an assistant unless the author allows it | `src/mcp/server.ts:ToolHost.createServer` |
-| The browser is not disguised, and no CAPTCHA is solved | no code does either; `src/session.ts:SessionManager.prepare` launches plain Chromium |
+| A login shows at most one phone approval                                                                               | `src/human.ts:LoginHuman.requestApproval`                                                                      |
+| Sessions and cached results are only written encrypted, with a key kept in the keyring                                 | `src/store/sealed-file.ts`, `src/session.ts:SessionManager.persist`                                            |
+| Only the target site's cookies and storage are saved                                                                   | `src/site-state.ts:keepSiteState`                                                                              |
+| Login errors leave the framework with credentials removed and no `cause`                                               | `src/login.ts:performLogin`                                                                                    |
+| Saving a session never fails a call                                                                                    | `src/session.ts:SessionManager.save`                                                                           |
+| A tool that changes something isn't offered to an assistant unless the author allows it                                | `src/mcp/server.ts:ToolHost.createServer`                                                                      |
+| The browser is not disguised, and no CAPTCHA is solved                                                                 | no code does either; `src/session.ts:SessionManager.prepare` launches plain Chromium                           |
 
 The application owns one thing the framework can't check: whether `isLoggedOut()`, `startPath`, `@replaySafe` and a
 tool's `effect` tell the truth.
@@ -55,13 +54,13 @@ tool's `effect` tell the truth.
 
 ## Reading order
 
-| Page | Answers |
-|---|---|
-| [Architecture and module map](architecture.md) | Where is everything, what depends on what, how is it configured and built? |
-| [Domain model](domain-model.md) | What are the types, who owns what, and what must an API author obey? |
-| [Control flow](control-flow.md) | What happens on a call, a login, a failure? |
-| [State and integrations](state-and-integrations.md) | What is stored where, what leaves the process, which errors exist? |
-| [Operations and gotchas](operations.md) | What will bite me, what is untested, what are the working rules? |
+| Page                                                | Answers                                                                    |
+|-----------------------------------------------------|----------------------------------------------------------------------------|
+| [Architecture and module map](architecture.md)      | Where is everything, what depends on what, how is it configured and built? |
+| [Domain model](domain-model.md)                     | What are the types, who owns what, and what must an API author obey?       |
+| [Control flow](control-flow.md)                     | What happens on a call, a login, a failure?                                |
+| [State and integrations](state-and-integrations.md) | What is stored where, what leaves the process, which errors exist?         |
+| [Operations and gotchas](operations.md)             | What will bite me, what is untested, what are the working rules?           |
 
 Two other sources matter:
 
@@ -98,8 +97,8 @@ Claims cite `path:Symbol` and come from reading that code. Two tags mark the res
 These need a human decision. None was changed while writing these pages.
 
 1. **Custom `login()` and account lockout.** A `login()` that submits a password itself and then throws is classed
-   `reason: "error"`, so the next call submits again. Should the framework treat that as rejected, as
-   `headlessLogin()` does? [Details](operations.md#account-lockout).
+   `reason: "error"`, so the next call submits again. Should the framework treat that as rejected, as `headlessLogin()`
+   does? [Details](operations.md#account-lockout).
 2. **`authenticate()` drops a remembered rejection** even when its attempt then fails for an unrelated reason. Intended?
 3. **Cache entries aren't keyed by implementation class.** Two classes with the same site, account, `baseURL` and method
    name share entries. Add the class name, or document it as a rule?

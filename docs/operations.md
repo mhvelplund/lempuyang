@@ -28,21 +28,21 @@ Secret removal covers login only. A method's errors and your own logging are unt
 
 ### Hidden coupling
 
-| Coupling | Consequence |
-|---|---|
-| Cache key has method name but no class | Two API classes with the same site, account and `baseURL` share entries |
-| `credentials set` with a new username deletes the key | Running programs keep the old session in memory until they next log in, and can't save it |
-| Page pacing needs Chromium's CDP | Another browser type in `launch` can't work `[INFERRED]` |
-| `launch` is spread over the defaults | It can change the browser build or make calls visible |
-| `context` options apply to login and working contexts | A change can alter what the site sees at both |
-| Invalidating anything bumps one counter | A result being fetched at that moment isn't cached, even for another method |
-| MCP relies on `mcpPrompts()` identity | A wrapper around those prompts is refused (`src/mcp/prompts.ts:approvalsOf`) |
-| The demo programs import from `src/`, including `createApiWith` | They aren't a model of package imports; the README is |
+| Coupling                                                        | Consequence                                                                               |
+|-----------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| Cache key has method name but no class                          | Two API classes with the same site, account and `baseURL` share entries                   |
+| `credentials set` with a new username deletes the key           | Running programs keep the old session in memory until they next log in, and can't save it |
+| Page pacing needs Chromium's CDP                                | Another browser type in `launch` can't work `[INFERRED]`                                  |
+| `launch` is spread over the defaults                            | It can change the browser build or make calls visible                                     |
+| `context` options apply to login and working contexts           | A change can alter what the site sees at both                                             |
+| Invalidating anything bumps one counter                         | A result being fetched at that moment isn't cached, even for another method               |
+| MCP relies on `mcpPrompts()` identity                           | A wrapper around those prompts is refused (`src/mcp/prompts.ts:approvalsOf`)              |
+| The demo programs import from `src/`, including `createApiWith` | They aren't a model of package imports; the README is                                     |
 
 ### Concurrency and multiple processes
 
-Within one object, the guards listed under [async boundaries](control-flow.md#async-boundaries) apply. Between
-processes **there is no lock at all**:
+Within one object, the guards listed under [async boundaries](control-flow.md#async-boundaries) apply. Between processes
+**there is no lock at all**:
 
 - Each program logs in on its own, and may send its own phone request.
 - The last one to save `session.bin` wins.
@@ -76,16 +76,16 @@ Identical cached calls made at the same moment each load the page.
 Vitest, on the compiled output, with a 30 s timeout. Tests use `createApiWith` with an in-memory `SecretStore` and a
 temporary data folder, against `examples/demo-site/server.ts`; start from `test/helpers.ts`.
 
-| Area | Files in `test/` |
-|---|---|
-| Wrapper, types, decorators | `wrapper`, `types`, `toolchain` |
-| Call sequence, expiry, close | `calls`, `scoped` |
-| Login, two-factor, person | `login`, `two-factor`, `human`, `visible-login`, `totp`, `terminal-prompts` |
-| Storage and secrets | `account`, `sealed-file`, `site-state`, `data-protection`, `keyring`, `cli` |
-| Cache | `cached`, `result-cache` |
-| Pacing | `pacer`, `pacing` |
-| MCP | `mcp-tools`, `mcp-sign-in`, `mcp-stdio` |
-| Demo | `demo-site`, `demo`, `demo-login`, `demo-mcp` |
+| Area                         | Files in `test/`                                                            |
+|------------------------------|-----------------------------------------------------------------------------|
+| Wrapper, types, decorators   | `wrapper`, `types`, `toolchain`                                             |
+| Call sequence, expiry, close | `calls`, `scoped`                                                           |
+| Login, two-factor, person    | `login`, `two-factor`, `human`, `visible-login`, `totp`, `terminal-prompts` |
+| Storage and secrets          | `account`, `sealed-file`, `site-state`, `data-protection`, `keyring`, `cli` |
+| Cache                        | `cached`, `result-cache`                                                    |
+| Pacing                       | `pacer`, `pacing`                                                           |
+| MCP                          | `mcp-tools`, `mcp-sign-in`, `mcp-stdio`                                     |
+| Demo                         | `demo-site`, `demo`, `demo-login`, `demo-mcp`                               |
 
 - `test/types.test.ts` holds `@ts-expect-error` checks that **only the build verifies**.
 - `test/keyring.test.ts` uses the **real** Windows keyring under a random service name and removes its entries.
@@ -102,12 +102,12 @@ Gaps found by reading the tests' names and searching them (not by coverage measu
 
 ## Demos
 
-| Command | Shows |
-|---|---|
-| `mise run demo-site` (add `-- --totp`, `--approval`, `--sent-code` or `--challenge`) | The fake site on `127.0.0.1:4717` |
-| `mise run demo` | Session reuse, re-login, and an update that isn't repeated |
-| `mise run demo-login` (`-- --headed`) | Each kind of second step |
-| `mise run demo-mcp-setup` | The line that adds the demo MCP server to Claude |
+| Command                                                                              | Shows                                                      |
+|--------------------------------------------------------------------------------------|------------------------------------------------------------|
+| `mise run demo-site` (add `-- --totp`, `--approval`, `--sent-code` or `--challenge`) | The fake site on `127.0.0.1:4717`                          |
+| `mise run demo`                                                                      | Session reuse, re-login, and an update that isn't repeated |
+| `mise run demo-login` (`-- --headed`)                                                | Each kind of second step                                   |
+| `mise run demo-mcp-setup`                                                            | The line that adds the demo MCP server to Claude           |
 
 Steps and expected output are in the [README](../README.md#demo). The demo site's test controls are under `/__test/`
 (expire sessions, limit requests, break the next page, read counts), and `/__phone` plays the phone. A `popup` mode,
@@ -126,7 +126,8 @@ Also:
 
 - Automated tests use only the demo site, never a real website, and made-up credentials.
 - Never print a secret, including in a failed assertion.
-- Never commit a real site's name, personal details or real account data. Such notes go in `.ignore/`, which Git ignores.
+- Never commit a real site's name, personal details or real account data. Such notes go in `.ignore/`, which Git
+  ignores.
 - Add no CAPTCHA solving, browser disguise or other detection avoidance.
 - Pin versions in `mise.toml` and `package-lock.json`.
 
