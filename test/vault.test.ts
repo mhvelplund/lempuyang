@@ -180,4 +180,23 @@ describe("the vault", () => {
     await vault.unlock(PASSPHRASE);
     expect(await invoices.getInvoices()).toHaveLength(3);
   });
+
+  test("a running API that must log in again says the vault is locked", async () => {
+    const { site, control } = await demoSetup();
+    const { vault, dataRoot } = await created();
+    const platform = { secrets: vault, dataRoot };
+    await new AccountStore(platform, "demo", "default").setCredentials(demoCredentials);
+    const invoices = await createApiWith(
+      InvoiceApiImpl,
+      { site: "demo", baseURL: site.url, startPath: "/invoices", minPageIntervalMs: 0 },
+      platform,
+    );
+    onTestFinished(() => invoices.close());
+    await invoices.getInvoices();
+    await vault.lock();
+    await control("expire-sessions");
+    await expect(invoices.getInvoices()).rejects.toThrow(SecretsLockedError);
+    await vault.unlock(PASSPHRASE);
+    expect(await invoices.getInvoices()).toHaveLength(3);
+  });
 });

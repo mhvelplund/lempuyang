@@ -54,8 +54,9 @@ lempuyang credentials set acme
 lempuyang vault unlock
 ```
 
-A program that runs while the vault is locked gets `SecretsLockedError`. It works on its next call after the unlock,
-without a restart. `lempuyang vault lock` locks it again at once.
+A program that needs a secret while the vault is locked gets `SecretsLockedError`. It works on its next call after the
+unlock, without a restart. `lempuyang vault lock` locks the vault again. A program that is already signed in keeps
+working until it needs a secret, such as to log in again.
 
 The unlocked key is held in memory, under `/run/user/<uid>/`. Linux removes that folder when you log out, unless the
 user *lingers*, so turn that on once:
