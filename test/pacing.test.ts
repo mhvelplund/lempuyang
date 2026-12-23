@@ -1,15 +1,37 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { InvoiceApiImpl, type Invoice } from "../examples/demo-site/invoice-api.js";
 import type { PageLoad } from "../examples/demo-site/server.js";
 import { RateLimitedError } from "../src/errors.js";
+import { Pacer } from "../src/pacing/pacer.js";
 import { replaySafe } from "../src/replay-safe.js";
 import { demoSetup } from "./helpers.js";
 
 const invoice: Invoice = { id: "INV-002", customer: "", amount: 42 };
-const gaps = (loads: PageLoad[]) => loads.slice(1).map((load, i) => load.at - loads[i]!.at);
 const names = (loads: PageLoad[]) => loads.map((load) => `${load.method} ${load.path}`);
-// Server-side times jitter, so a 1000 ms interval is accepted from 950 ms.
-const SPACED = 950;
+const INTERVAL = 1000;
+
+/** Notes when the pacer lets each page load start. The site sees it later, by as much as the machine is busy. */
+function releaseTimes(): number[] {
+  const times: number[] = [];
+  const loaded = Pacer.prototype.loaded;
+  const spy = vi.spyOn(Pacer.prototype, "loaded").mockImplementation(function (this: Pacer) {
+    times.push(Date.now());
+    loaded.call(this);
+  });
+  onTestFinished(() => spy.mockRestore());
+  return times;
+}
+
+const expectApart = (times: number[]) => {
+  for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(INTERVAL);
+};
+
+/** Each load was let go a full interval after the one before, and didn't reach the site until then. */
+function expectSpaced(releases: number[], loads: PageLoad[]) {
+  expect(releases).toHaveLength(loads.length);
+  expectApart(releases);
+  loads.forEach((load, i) => expect(load.at).toBeGreaterThanOrEqual(releases[i]!));
+}
 
 async function limited(call: Promise<unknown>): Promise<RateLimitedError> {
   const error = await call.then(() => null, (e: unknown) => e);
@@ -34,10 +56,12 @@ async function loggedIn<T extends InvoiceApiImpl>(
 
 describe("spacing", () => {
   test("by default, parallel calls load pages a second apart", async () => {
+    const releases = releaseTimes();
     const { api, loads } = await loggedIn(InvoiceApiImpl, {});
+    const before = releases.length;
     await Promise.all(Array.from({ length: 5 }, () => api.getInvoices()));
     expect(await loads()).toHaveLength(5);
-    for (const gap of gaps(await loads())) expect(gap).toBeGreaterThanOrEqual(SPACED);
+    expectSpaced(releases.slice(before), await loads());
   });
 
   test("with 0 they don't wait", async () => {
@@ -48,12 +72,13 @@ describe("spacing", () => {
   });
 
   test("login pages are paced too", async () => {
+    const releases = releaseTimes();
     const { api, stats } = await demoSetup();
-    await (await api(InvoiceApiImpl, { minPageIntervalMs: 1000 })).getInvoices();
+    await (await api(InvoiceApiImpl, { minPageIntervalMs: INTERVAL })).getInvoices();
     const loads = (await stats()).pageLoads;
     expect(names(loads)).toEqual(["GET /login", "POST /login", "GET /invoices", "GET /invoices", "GET /invoices"]);
     // The third load is the redirect after the form post, which uses no turn.
-    for (const gap of gaps([loads[0]!, loads[1]!, loads[3]!, loads[4]!])) expect(gap).toBeGreaterThanOrEqual(SPACED);
+    expectSpaced(releases, [loads[0]!, loads[1]!, loads[3]!, loads[4]!]);
   });
 
   test("a limited iframe doesn't back off the site", async () => {
@@ -110,9 +135,11 @@ describe("spacing", () => {
         await this.context.request.get("/invoices/INV-001");
       }
     }
-    const { api, loads } = await loggedIn(Requests, { minPageIntervalMs: 1000 });
+    const releases = releaseTimes();
+    const { api, loads } = await loggedIn(Requests, { minPageIntervalMs: INTERVAL });
+    const before = releases.length;
     await api.request();
-    expect(gaps(await loads())[0]).toBeGreaterThanOrEqual(SPACED);
+    expectSpaced(releases.slice(before), await loads());
   });
 
   test("a popup loads at once, and the next load is spaced after it", async () => {
@@ -129,11 +156,16 @@ describe("spacing", () => {
         await this.page.goto("/invoices");
       }
     }
-    const { api, loads } = await loggedIn(Popups, { minPageIntervalMs: 1000 });
+    const releases = releaseTimes();
+    const { api, loads } = await loggedIn(Popups, { minPageIntervalMs: INTERVAL });
+    const before = releases.length;
     await api.popup();
-    const [first, second] = gaps(await loads());
-    expect(first).toBeLessThan(700);
-    expect(second).toBeGreaterThanOrEqual(SPACED);
+    const [page, popup, next] = await loads();
+    const [, noted, released] = releases.slice(before);
+    expect(popup!.at - page!.at).toBeLessThan(700);
+    // The popup's own load can't be held back, so it may reach the site before the pacer hears of it.
+    expectApart([noted!, released!]);
+    expect(next!.at).toBeGreaterThanOrEqual(released!);
   });
 
   test("pacing leaves the browser cache on", async () => {

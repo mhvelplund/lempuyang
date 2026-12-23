@@ -76,7 +76,7 @@ Identical cached calls made at the same moment each load the page.
 
 ## Tests
 
-Vitest, on the compiled output, with a 30 s timeout. Tests use `createApiWith` with an in-memory `SecretStore` and a
+Vitest, on the compiled output, with a 30 s timeout for tests and hooks (120 s on Windows in CI). Tests use `createApiWith` with an in-memory `SecretStore` and a
 temporary data folder, against `examples/demo-site/server.ts`; start from `test/helpers.ts`.
 
 | Area                         | Files in `test/`                                                            |
@@ -99,6 +99,8 @@ temporary data folder, against `examples/demo-site/server.ts`; start from `test/
   without a `DISPLAY`; CI provides one with `xvfb-run`.
 - **The live test** (`test/e2e/`, `mise run test-e2e`) runs `examples/web-scraping-dev/` against web-scraping.dev with
   the real keyring and data folder. It is never retried, and `mise run test` doesn't include it.
+- Spacing tests in `pacing` time when the pacer releases each load, and check that the site doesn't see it earlier. The
+  gaps between arrivals also measure how busy the machine is, so they aren't asserted.
 - Visible-login tests run the window logic against a headless browser.
 - `test/visible-login.test.ts` has been seen to fail intermittently with `Timed out in waitUntil!`.
 
